@@ -198,6 +198,17 @@ export default function Docs() {
             </div>
           </section>
 
+          {/* Playground */}
+          <section id="playground" className="scroll-mt-24 space-y-6">
+            <div>
+              <h2 className="text-2xl font-semibold tracking-tight">Try it</h2>
+              <p className="mt-2 text-muted-foreground">
+                Edit the URL and schema — we'll generate the matching request and a mock response shape.
+              </p>
+            </div>
+            <Playground />
+          </section>
+
           {/* API Reference */}
           <section id="reference" className="scroll-mt-24 space-y-6">
             <div>
