@@ -361,6 +361,45 @@ export function Playground() {
   const [schemaText, setSchemaText] = useState(DEFAULT_SCHEMA);
   const [mode, setMode] = useState<Mode>("single");
   const [tab, setTab] = useState<Lang>("curl");
+  const [activeTemplate, setActiveTemplate] = useState<string | null>("article");
+
+  // Derived: try to represent the current schema as a flat field list.
+  // null = schema has nested objects or invalid JSON → builder is disabled.
+  const builderFields = useMemo(() => schemaTextToFields(schemaText), [schemaText]);
+
+  function applyTemplate(t: Template) {
+    setUrl(t.url);
+    setMode(t.mode);
+    setSchemaText(JSON.stringify(t.schema, null, 2));
+    setActiveTemplate(t.id);
+  }
+
+  function updateFields(next: BuilderField[]) {
+    setSchemaText(fieldsToSchemaText(next));
+    setActiveTemplate(null);
+  }
+
+  function addField() {
+    if (!builderFields) return;
+    const used = new Set(builderFields.map((f) => f.key));
+    let i = builderFields.length + 1;
+    let key = `field_${i}`;
+    while (used.has(key)) {
+      i += 1;
+      key = `field_${i}`;
+    }
+    updateFields([...builderFields, { key, base: "string", isArray: false }]);
+  }
+
+  function removeField(index: number) {
+    if (!builderFields) return;
+    updateFields(builderFields.filter((_, i) => i !== index));
+  }
+
+  function patchField(index: number, patch: Partial<BuilderField>) {
+    if (!builderFields) return;
+    updateFields(builderFields.map((f, i) => (i === index ? { ...f, ...patch } : f)));
+  }
 
   // Validate URL
   const urlError = useMemo(() => {
