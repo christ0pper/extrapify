@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Plus, Trash2, Sparkles } from "lucide-react";
 import { CodeBlock } from "./CodeBlock";
 import { cn } from "@/lib/utils";
 
