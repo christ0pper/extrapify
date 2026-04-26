@@ -134,7 +134,7 @@ export default function Docs() {
           <section>
             <p className="font-mono text-xs uppercase tracking-wider text-primary">Documentation</p>
             <h1 className="mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">
-              Extract API Docs
+              Extrapify Docs
             </h1>
             <p className="mt-4 max-w-2xl text-lg text-muted-foreground">
               Extract structured JSON from any webpage using a schema. One endpoint, predictable
