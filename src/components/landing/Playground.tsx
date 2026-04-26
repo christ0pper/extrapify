@@ -274,25 +274,47 @@ export function Playground() {
   }, [url]);
 
   // Validate + parse schema
-  const { parsed, schemaError } = useMemo(() => {
-    if (schemaText.length > MAX_SCHEMA)
-      return { parsed: null, schemaError: `Schema must be under ${MAX_SCHEMA} characters.` };
-    try {
-      const p = JSON.parse(schemaText);
-      if (!p || typeof p !== "object" || Array.isArray(p))
-        return { parsed: null, schemaError: "Schema must be a JSON object." };
-      if (Object.keys(p).length === 0)
-        return { parsed: null, schemaError: "Schema must have at least one field." };
-      return { parsed: p as object, schemaError: null };
-    } catch (e) {
-      return { parsed: null, schemaError: (e as Error).message };
+  const { parsed, schemaIssues } = useMemo(() => {
+    const issues: SchemaIssue[] = [];
+    if (schemaText.trim() === "") {
+      issues.push({ path: "(root)", message: "Schema is required." });
+      return { parsed: null, schemaIssues: issues };
     }
+    if (schemaText.length > MAX_SCHEMA) {
+      issues.push({
+        path: "(root)",
+        message: `Schema must be under ${MAX_SCHEMA} characters.`,
+      });
+      return { parsed: null, schemaIssues: issues };
+    }
+    let p: unknown;
+    try {
+      p = JSON.parse(schemaText);
+    } catch (e) {
+      issues.push({ path: "(root)", message: jsonParseError(schemaText, e as Error) });
+      return { parsed: null, schemaIssues: issues };
+    }
+    if (!p || typeof p !== "object" || Array.isArray(p)) {
+      issues.push({ path: "(root)", message: "Schema must be a JSON object." });
+      return { parsed: null, schemaIssues: issues };
+    }
+    const totalFields = validateSchemaStructure(p, [], issues);
+    if (totalFields > MAX_FIELDS) {
+      issues.push({
+        path: "(root)",
+        message: `Schema has ${totalFields} fields. Max ${MAX_FIELDS}.`,
+      });
+    }
+    return {
+      parsed: issues.length === 0 ? (p as object) : null,
+      schemaIssues: issues,
+    };
   }, [schemaText]);
 
   const built = useMemo(() => {
-    if (urlError || schemaError || !parsed) return null;
+    if (urlError || schemaIssues.length > 0 || !parsed) return null;
     return buildSnippets(url.trim(), schemaText, mode, parsed);
-  }, [url, schemaText, mode, parsed, urlError, schemaError]);
+  }, [url, schemaText, mode, parsed, urlError, schemaIssues]);
 
   return (
     <div className="space-y-6">
