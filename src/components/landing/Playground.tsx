@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Plus, Trash2, Sparkles } from "lucide-react";
 import { CodeBlock } from "./CodeBlock";
 import { cn } from "@/lib/utils";
 
@@ -245,18 +245,161 @@ print(res.json()["extracted"])`;
   return { curl, js, py, response };
 }
 
-const DEFAULT_SCHEMA = `{
-  "title": "string",
-  "author": "string",
-  "published_at": "date",
-  "tags": "string[]"
-}`;
+// ---- Templates -------------------------------------------------------------
+
+interface Template {
+  id: string;
+  label: string;
+  description: string;
+  url: string;
+  mode: Mode;
+  schema: Record<string, string>;
+}
+
+const TEMPLATES: Template[] = [
+  {
+    id: "article",
+    label: "Blog article",
+    description: "Title, author, body, publish date.",
+    url: "https://example.com/blog/article",
+    mode: "single",
+    schema: {
+      title: "string",
+      author: "string",
+      published_at: "date",
+      tags: "string[]",
+    },
+  },
+  {
+    id: "product",
+    label: "E-commerce product",
+    description: "Name, price, stock, image gallery.",
+    url: "https://example.com/products/widget",
+    mode: "single",
+    schema: {
+      name: "string",
+      price: "number",
+      currency: "string",
+      in_stock: "boolean",
+      images: "url[]",
+    },
+  },
+  {
+    id: "listing",
+    label: "Search results",
+    description: "Array of items with title and link.",
+    url: "https://example.com/search?q=laptops",
+    mode: "list",
+    schema: {
+      title: "string",
+      url: "url",
+      price: "number",
+    },
+  },
+  {
+    id: "job",
+    label: "Job posting",
+    description: "Role, company, location, salary.",
+    url: "https://example.com/jobs/123",
+    mode: "single",
+    schema: {
+      title: "string",
+      company: "string",
+      location: "string",
+      remote: "boolean",
+      salary_min: "number",
+      salary_max: "number",
+      posted_at: "date",
+    },
+  },
+];
+
+const DEFAULT_SCHEMA = JSON.stringify(TEMPLATES[0].schema, null, 2);
+
+// ---- Field builder helpers -------------------------------------------------
+
+interface BuilderField {
+  key: string;
+  base: LeafType;
+  isArray: boolean;
+}
+
+// Try to convert the JSON text into a flat list of fields. Returns null if
+// the schema contains nested objects (in that case, builder is hidden and
+// users edit JSON directly).
+function schemaTextToFields(text: string): BuilderField[] | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const out: BuilderField[] = [];
+  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+    if (typeof v !== "string") return null; // nested objects → bail
+    const raw = v.trim().toLowerCase();
+    const isArray = raw.endsWith("[]");
+    const base = (isArray ? raw.slice(0, -2) : raw) as LeafType;
+    if (!(SUPPORTED_TYPES as readonly string[]).includes(base)) return null;
+    out.push({ key: k, base, isArray });
+  }
+  return out;
+}
+
+function fieldsToSchemaText(fields: BuilderField[]): string {
+  const obj: Record<string, string> = {};
+  for (const f of fields) {
+    if (!f.key.trim()) continue;
+    obj[f.key] = f.isArray ? `${f.base}[]` : f.base;
+  }
+  return JSON.stringify(obj, null, 2);
+}
 
 export function Playground() {
   const [url, setUrl] = useState("https://example.com/blog/article");
   const [schemaText, setSchemaText] = useState(DEFAULT_SCHEMA);
   const [mode, setMode] = useState<Mode>("single");
   const [tab, setTab] = useState<Lang>("curl");
+  const [activeTemplate, setActiveTemplate] = useState<string | null>("article");
+
+  // Derived: try to represent the current schema as a flat field list.
+  // null = schema has nested objects or invalid JSON → builder is disabled.
+  const builderFields = useMemo(() => schemaTextToFields(schemaText), [schemaText]);
+
+  function applyTemplate(t: Template) {
+    setUrl(t.url);
+    setMode(t.mode);
+    setSchemaText(JSON.stringify(t.schema, null, 2));
+    setActiveTemplate(t.id);
+  }
+
+  function updateFields(next: BuilderField[]) {
+    setSchemaText(fieldsToSchemaText(next));
+    setActiveTemplate(null);
+  }
+
+  function addField() {
+    if (!builderFields) return;
+    const used = new Set(builderFields.map((f) => f.key));
+    let i = builderFields.length + 1;
+    let key = `field_${i}`;
+    while (used.has(key)) {
+      i += 1;
+      key = `field_${i}`;
+    }
+    updateFields([...builderFields, { key, base: "string", isArray: false }]);
+  }
+
+  function removeField(index: number) {
+    if (!builderFields) return;
+    updateFields(builderFields.filter((_, i) => i !== index));
+  }
+
+  function patchField(index: number, patch: Partial<BuilderField>) {
+    if (!builderFields) return;
+    updateFields(builderFields.map((f, i) => (i === index ? { ...f, ...patch } : f)));
+  }
 
   // Validate URL
   const urlError = useMemo(() => {
@@ -318,6 +461,32 @@ export function Playground() {
 
   return (
     <div className="space-y-6">
+      {/* Templates */}
+      <div className="rounded-xl border border-border/60 bg-gradient-card p-4 shadow-card">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-1 inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-muted-foreground">
+            <Sparkles className="h-3.5 w-3.5 text-primary" />
+            Templates
+          </span>
+          {TEMPLATES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => applyTemplate(t)}
+              title={t.description}
+              className={cn(
+                "rounded-md border px-2.5 py-1 text-xs transition",
+                activeTemplate === t.id
+                  ? "border-primary/50 bg-primary/10 text-foreground"
+                  : "border-border/60 bg-secondary/40 text-muted-foreground hover:border-primary/40 hover:text-foreground",
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Inputs */}
       <div className="rounded-xl border border-border/60 bg-gradient-card p-5 shadow-card">
         <div className="grid gap-5 md:grid-cols-2">
@@ -383,10 +552,86 @@ export function Playground() {
           </div>
 
           {/* Schema */}
-          <div>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+                Fields
+              </span>
+              {builderFields && (
+                <button
+                  type="button"
+                  onClick={addField}
+                  disabled={builderFields.length >= MAX_FIELDS}
+                  className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/60 px-2 py-1 text-xs text-muted-foreground transition hover:border-primary/50 hover:text-foreground disabled:opacity-40"
+                >
+                  <Plus className="h-3 w-3" />
+                  Add field
+                </button>
+              )}
+            </div>
+
+            {builderFields ? (
+              <div className="space-y-2">
+                {builderFields.length === 0 && (
+                  <p className="rounded-md border border-dashed border-border/60 bg-secondary/20 p-3 text-center text-xs text-muted-foreground">
+                    No fields. Add one or pick a template above.
+                  </p>
+                )}
+                {builderFields.map((f, i) => (
+                  <div
+                    key={i}
+                    className="grid grid-cols-[minmax(0,1fr)_120px_auto_auto] items-center gap-2"
+                  >
+                    <input
+                      value={f.key}
+                      onChange={(e) => patchField(i, { key: e.target.value })}
+                      placeholder="field_name"
+                      spellCheck={false}
+                      className="w-full rounded-md border border-border/60 bg-background/60 px-2.5 py-1.5 font-mono text-xs text-foreground outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+                    />
+                    <select
+                      value={f.base}
+                      onChange={(e) =>
+                        patchField(i, { base: e.target.value as LeafType })
+                      }
+                      className="w-full rounded-md border border-border/60 bg-background/60 px-2 py-1.5 font-mono text-xs text-foreground outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+                    >
+                      {SUPPORTED_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                    <label className="inline-flex items-center gap-1.5 rounded-md border border-border/60 bg-background/60 px-2 py-1.5 font-mono text-xs text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={f.isArray}
+                        onChange={(e) => patchField(i, { isArray: e.target.checked })}
+                        className="h-3 w-3 accent-primary"
+                      />
+                      array
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => removeField(i)}
+                      aria-label={`Remove ${f.key}`}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border/60 bg-background/60 text-muted-foreground transition hover:border-destructive/60 hover:text-destructive"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-md border border-dashed border-border/60 bg-secondary/20 p-3 text-xs text-muted-foreground">
+                Field builder is disabled while the schema contains nested objects or
+                invalid JSON. Edit the JSON below directly.
+              </p>
+            )}
+
             <label
               htmlFor="pg-schema"
-              className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-muted-foreground"
+              className="mt-2 block font-mono text-xs uppercase tracking-wider text-muted-foreground"
             >
               Schema (JSON)
             </label>
@@ -394,7 +639,10 @@ export function Playground() {
               id="pg-schema"
               value={schemaText}
               maxLength={MAX_SCHEMA}
-              onChange={(e) => setSchemaText(e.target.value)}
+              onChange={(e) => {
+                setSchemaText(e.target.value);
+                setActiveTemplate(null);
+              }}
               spellCheck={false}
               rows={8}
               className={cn(
