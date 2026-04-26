@@ -639,7 +639,10 @@ export function Playground() {
               id="pg-schema"
               value={schemaText}
               maxLength={MAX_SCHEMA}
-              onChange={(e) => setSchemaText(e.target.value)}
+              onChange={(e) => {
+                setSchemaText(e.target.value);
+                setActiveTemplate(null);
+              }}
               spellCheck={false}
               rows={8}
               className={cn(
