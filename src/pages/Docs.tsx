@@ -2,10 +2,12 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Braces, ArrowLeft } from "lucide-react";
 import { CodeBlock } from "@/components/landing/CodeBlock";
+import { Playground } from "@/components/landing/Playground";
 import { cn } from "@/lib/utils";
 
 const sections = [
   { id: "quick-start", label: "Quick start" },
+  { id: "playground", label: "Try it" },
   { id: "reference", label: "API reference" },
   { id: "examples", label: "Code examples" },
   { id: "errors", label: "Error handling" },
