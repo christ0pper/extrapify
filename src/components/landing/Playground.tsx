@@ -10,40 +10,175 @@ const BASE_URL = "https://your-api.vercel.app";
 const MAX_URL = 2048;
 const MAX_SCHEMA = 4000;
 
-// Generate a mock value for a given schema type string
-function mockValue(type: string): unknown {
-  const t = type.trim().toLowerCase();
-  if (t.endsWith("[]")) return [mockValue(t.slice(0, -2)), mockValue(t.slice(0, -2))];
-  switch (t) {
+// Supported leaf types
+const SUPPORTED_TYPES = [
+  "string",
+  "number",
+  "integer",
+  "float",
+  "boolean",
+  "date",
+  "datetime",
+  "url",
+] as const;
+type LeafType = (typeof SUPPORTED_TYPES)[number];
+
+const KEY_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const MAX_DEPTH = 5;
+const MAX_FIELDS = 50;
+
+// Generate a mock value for a given normalized leaf type
+function mockLeaf(type: LeafType): unknown {
+  switch (type) {
     case "string":
       return "example value";
     case "number":
     case "integer":
-    case "int":
     case "float":
       return 42;
     case "boolean":
-    case "bool":
       return true;
     case "date":
     case "datetime":
       return "2025-01-01T00:00:00Z";
     case "url":
       return "https://example.com";
-    default:
-      return null;
   }
+}
+
+// Build a mock value from a raw schema node (already structurally validated)
+function mockValue(node: unknown): unknown {
+  if (typeof node === "string") {
+    const t = node.trim().toLowerCase();
+    if (t.endsWith("[]")) {
+      const inner = t.slice(0, -2) as LeafType;
+      const v = mockLeaf(inner);
+      return [v, v];
+    }
+    return mockLeaf(t as LeafType);
+  }
+  if (node && typeof node === "object" && !Array.isArray(node))
+    return buildMockExtracted(node as Record<string, unknown>);
+  return null;
 }
 
 function buildMockExtracted(schema: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(schema)) {
-    if (typeof v === "string") out[k] = mockValue(v);
-    else if (v && typeof v === "object" && !Array.isArray(v))
-      out[k] = buildMockExtracted(v as Record<string, unknown>);
-    else out[k] = null;
-  }
+  for (const [k, v] of Object.entries(schema)) out[k] = mockValue(v);
   return out;
+}
+
+// ---- Structural validation -------------------------------------------------
+
+interface SchemaIssue {
+  path: string;
+  message: string;
+}
+
+function pathLabel(path: string[]): string {
+  return path.length === 0 ? "(root)" : path.join(".");
+}
+
+function validateSchemaStructure(node: unknown, path: string[], issues: SchemaIssue[]): number {
+  // returns number of leaf fields found in this subtree
+  if (path.length > MAX_DEPTH) {
+    issues.push({
+      path: pathLabel(path),
+      message: `Maximum nesting depth (${MAX_DEPTH}) exceeded.`,
+    });
+    return 0;
+  }
+
+  if (Array.isArray(node)) {
+    issues.push({
+      path: pathLabel(path),
+      message: `Arrays are not valid schema nodes. Use a string type like "string[]" instead.`,
+    });
+    return 0;
+  }
+
+  if (node === null) {
+    issues.push({ path: pathLabel(path), message: "Value cannot be null." });
+    return 0;
+  }
+
+  if (typeof node === "string") {
+    const raw = node.trim();
+    if (raw === "") {
+      issues.push({ path: pathLabel(path), message: "Type string cannot be empty." });
+      return 1;
+    }
+    // Detect mismatched / malformed array syntax
+    const openCount = (raw.match(/\[/g) ?? []).length;
+    const closeCount = (raw.match(/\]/g) ?? []).length;
+    if (openCount !== closeCount) {
+      issues.push({
+        path: pathLabel(path),
+        message: `Mismatched brackets in "${raw}". Use the form "type[]".`,
+      });
+      return 1;
+    }
+    if (openCount > 1) {
+      issues.push({
+        path: pathLabel(path),
+        message: `Nested arrays are not supported ("${raw}"). Use a single "type[]".`,
+      });
+      return 1;
+    }
+    if (raw.includes("[") && !raw.endsWith("[]")) {
+      issues.push({
+        path: pathLabel(path),
+        message: `Invalid array syntax in "${raw}". Brackets must be at the end: "type[]".`,
+      });
+      return 1;
+    }
+    const base = raw.toLowerCase().replace(/\[\]$/, "");
+    if (!(SUPPORTED_TYPES as readonly string[]).includes(base)) {
+      issues.push({
+        path: pathLabel(path),
+        message: `Unsupported type "${raw}". Allowed: ${SUPPORTED_TYPES.join(", ")} (with optional "[]").`,
+      });
+    }
+    return 1;
+  }
+
+  if (typeof node === "object") {
+    const entries = Object.entries(node as Record<string, unknown>);
+    if (entries.length === 0) {
+      issues.push({ path: pathLabel(path), message: "Object must have at least one field." });
+      return 0;
+    }
+    let count = 0;
+    for (const [k, v] of entries) {
+      if (!KEY_REGEX.test(k)) {
+        issues.push({
+          path: pathLabel([...path, k]),
+          message: `Invalid key "${k}". Keys must match /^[A-Za-z_][A-Za-z0-9_]*$/.`,
+        });
+      }
+      count += validateSchemaStructure(v, [...path, k], issues);
+    }
+    return count;
+  }
+
+  // number, boolean, etc.
+  issues.push({
+    path: pathLabel(path),
+    message: `Expected a type string or object, got ${typeof node}.`,
+  });
+  return 0;
+}
+
+// Extract a line/column hint from a JSON.parse error, when available
+function jsonParseError(text: string, err: Error): string {
+  const msg = err.message;
+  const posMatch = msg.match(/position (\d+)/i);
+  if (!posMatch) return msg;
+  const pos = Number(posMatch[1]);
+  const before = text.slice(0, pos);
+  const line = before.split("\n").length;
+  const column = pos - before.lastIndexOf("\n");
+  return `${msg.replace(/\s*at position \d+/i, "")} (line ${line}, column ${column}).`;
 }
 
 // Pretty-print JSON with 2-space indent, then re-indent for nested code blocks
