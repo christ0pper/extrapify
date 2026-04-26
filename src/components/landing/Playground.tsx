@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertCircle, Plus, Trash2, Sparkles } from "lucide-react";
+import { AlertCircle, Plus, Trash2, Sparkles, ArrowUpRight } from "lucide-react";
 import { CodeBlock } from "./CodeBlock";
 import { cn } from "@/lib/utils";
 
@@ -760,6 +760,18 @@ export function Playground() {
         </div>
       </div>
     </div>
+  );
+}
+
+function RefLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <a
+      href={href}
+      className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/60 px-2 py-1 font-mono text-xs text-muted-foreground transition hover:border-primary/50 hover:text-foreground"
+    >
+      <span className="inline-flex items-center gap-1">{children}</span>
+      <ArrowUpRight className="h-3 w-3 opacity-60" />
+    </a>
   );
 }
 
