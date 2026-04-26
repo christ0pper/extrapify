@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ExtractAPI design system — dark, developer-focused, inspired by Stripe/Vercel/OpenAI */
+/* Extrapify design system — dark, developer-focused, inspired by Stripe/Vercel/OpenAI */
 
 @layer base {
   :root {

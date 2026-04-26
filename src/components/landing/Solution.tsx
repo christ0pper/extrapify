@@ -15,7 +15,7 @@ export function Solution() {
           One endpoint. Schema in, JSON out.
         </h2>
         <p className="mt-4 text-muted-foreground">
-          ExtractAPI handles fetching, rendering, parsing, and structuring — so your code only sees the data you asked for.
+          Extrapify handles fetching, rendering, parsing, and structuring — so your code only sees the data you asked for.
         </p>
       </div>
 

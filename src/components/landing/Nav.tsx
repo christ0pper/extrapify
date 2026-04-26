@@ -8,7 +8,7 @@ export function Nav() {
           <div className="flex h-8 w-8 items-center justify-center rounded-md bg-gradient-accent text-primary-foreground shadow-glow">
             <Braces className="h-4 w-4" strokeWidth={2.5} />
           </div>
-          <span className="font-semibold tracking-tight">ExtractAPI</span>
+          <span className="font-semibold tracking-tight">Extrapify</span>
         </a>
 
         <nav className="hidden items-center gap-8 md:flex">
