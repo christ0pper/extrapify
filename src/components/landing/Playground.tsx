@@ -10,40 +10,175 @@ const BASE_URL = "https://your-api.vercel.app";
 const MAX_URL = 2048;
 const MAX_SCHEMA = 4000;
 
-// Generate a mock value for a given schema type string
-function mockValue(type: string): unknown {
-  const t = type.trim().toLowerCase();
-  if (t.endsWith("[]")) return [mockValue(t.slice(0, -2)), mockValue(t.slice(0, -2))];
-  switch (t) {
+// Supported leaf types
+const SUPPORTED_TYPES = [
+  "string",
+  "number",
+  "integer",
+  "float",
+  "boolean",
+  "date",
+  "datetime",
+  "url",
+] as const;
+type LeafType = (typeof SUPPORTED_TYPES)[number];
+
+const KEY_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const MAX_DEPTH = 5;
+const MAX_FIELDS = 50;
+
+// Generate a mock value for a given normalized leaf type
+function mockLeaf(type: LeafType): unknown {
+  switch (type) {
     case "string":
       return "example value";
     case "number":
     case "integer":
-    case "int":
     case "float":
       return 42;
     case "boolean":
-    case "bool":
       return true;
     case "date":
     case "datetime":
       return "2025-01-01T00:00:00Z";
     case "url":
       return "https://example.com";
-    default:
-      return null;
   }
+}
+
+// Build a mock value from a raw schema node (already structurally validated)
+function mockValue(node: unknown): unknown {
+  if (typeof node === "string") {
+    const t = node.trim().toLowerCase();
+    if (t.endsWith("[]")) {
+      const inner = t.slice(0, -2) as LeafType;
+      const v = mockLeaf(inner);
+      return [v, v];
+    }
+    return mockLeaf(t as LeafType);
+  }
+  if (node && typeof node === "object" && !Array.isArray(node))
+    return buildMockExtracted(node as Record<string, unknown>);
+  return null;
 }
 
 function buildMockExtracted(schema: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(schema)) {
-    if (typeof v === "string") out[k] = mockValue(v);
-    else if (v && typeof v === "object" && !Array.isArray(v))
-      out[k] = buildMockExtracted(v as Record<string, unknown>);
-    else out[k] = null;
-  }
+  for (const [k, v] of Object.entries(schema)) out[k] = mockValue(v);
   return out;
+}
+
+// ---- Structural validation -------------------------------------------------
+
+interface SchemaIssue {
+  path: string;
+  message: string;
+}
+
+function pathLabel(path: string[]): string {
+  return path.length === 0 ? "(root)" : path.join(".");
+}
+
+function validateSchemaStructure(node: unknown, path: string[], issues: SchemaIssue[]): number {
+  // returns number of leaf fields found in this subtree
+  if (path.length > MAX_DEPTH) {
+    issues.push({
+      path: pathLabel(path),
+      message: `Maximum nesting depth (${MAX_DEPTH}) exceeded.`,
+    });
+    return 0;
+  }
+
+  if (Array.isArray(node)) {
+    issues.push({
+      path: pathLabel(path),
+      message: `Arrays are not valid schema nodes. Use a string type like "string[]" instead.`,
+    });
+    return 0;
+  }
+
+  if (node === null) {
+    issues.push({ path: pathLabel(path), message: "Value cannot be null." });
+    return 0;
+  }
+
+  if (typeof node === "string") {
+    const raw = node.trim();
+    if (raw === "") {
+      issues.push({ path: pathLabel(path), message: "Type string cannot be empty." });
+      return 1;
+    }
+    // Detect mismatched / malformed array syntax
+    const openCount = (raw.match(/\[/g) ?? []).length;
+    const closeCount = (raw.match(/\]/g) ?? []).length;
+    if (openCount !== closeCount) {
+      issues.push({
+        path: pathLabel(path),
+        message: `Mismatched brackets in "${raw}". Use the form "type[]".`,
+      });
+      return 1;
+    }
+    if (openCount > 1) {
+      issues.push({
+        path: pathLabel(path),
+        message: `Nested arrays are not supported ("${raw}"). Use a single "type[]".`,
+      });
+      return 1;
+    }
+    if (raw.includes("[") && !raw.endsWith("[]")) {
+      issues.push({
+        path: pathLabel(path),
+        message: `Invalid array syntax in "${raw}". Brackets must be at the end: "type[]".`,
+      });
+      return 1;
+    }
+    const base = raw.toLowerCase().replace(/\[\]$/, "");
+    if (!(SUPPORTED_TYPES as readonly string[]).includes(base)) {
+      issues.push({
+        path: pathLabel(path),
+        message: `Unsupported type "${raw}". Allowed: ${SUPPORTED_TYPES.join(", ")} (with optional "[]").`,
+      });
+    }
+    return 1;
+  }
+
+  if (typeof node === "object") {
+    const entries = Object.entries(node as Record<string, unknown>);
+    if (entries.length === 0) {
+      issues.push({ path: pathLabel(path), message: "Object must have at least one field." });
+      return 0;
+    }
+    let count = 0;
+    for (const [k, v] of entries) {
+      if (!KEY_REGEX.test(k)) {
+        issues.push({
+          path: pathLabel([...path, k]),
+          message: `Invalid key "${k}". Keys must match /^[A-Za-z_][A-Za-z0-9_]*$/.`,
+        });
+      }
+      count += validateSchemaStructure(v, [...path, k], issues);
+    }
+    return count;
+  }
+
+  // number, boolean, etc.
+  issues.push({
+    path: pathLabel(path),
+    message: `Expected a type string or object, got ${typeof node}.`,
+  });
+  return 0;
+}
+
+// Extract a line/column hint from a JSON.parse error, when available
+function jsonParseError(text: string, err: Error): string {
+  const msg = err.message;
+  const posMatch = msg.match(/position (\d+)/i);
+  if (!posMatch) return msg;
+  const pos = Number(posMatch[1]);
+  const before = text.slice(0, pos);
+  const line = before.split("\n").length;
+  const column = pos - before.lastIndexOf("\n");
+  return `${msg.replace(/\s*at position \d+/i, "")} (line ${line}, column ${column}).`;
 }
 
 // Pretty-print JSON with 2-space indent, then re-indent for nested code blocks
@@ -139,25 +274,47 @@ export function Playground() {
   }, [url]);
 
   // Validate + parse schema
-  const { parsed, schemaError } = useMemo(() => {
-    if (schemaText.length > MAX_SCHEMA)
-      return { parsed: null, schemaError: `Schema must be under ${MAX_SCHEMA} characters.` };
-    try {
-      const p = JSON.parse(schemaText);
-      if (!p || typeof p !== "object" || Array.isArray(p))
-        return { parsed: null, schemaError: "Schema must be a JSON object." };
-      if (Object.keys(p).length === 0)
-        return { parsed: null, schemaError: "Schema must have at least one field." };
-      return { parsed: p as object, schemaError: null };
-    } catch (e) {
-      return { parsed: null, schemaError: (e as Error).message };
+  const { parsed, schemaIssues } = useMemo(() => {
+    const issues: SchemaIssue[] = [];
+    if (schemaText.trim() === "") {
+      issues.push({ path: "(root)", message: "Schema is required." });
+      return { parsed: null, schemaIssues: issues };
     }
+    if (schemaText.length > MAX_SCHEMA) {
+      issues.push({
+        path: "(root)",
+        message: `Schema must be under ${MAX_SCHEMA} characters.`,
+      });
+      return { parsed: null, schemaIssues: issues };
+    }
+    let p: unknown;
+    try {
+      p = JSON.parse(schemaText);
+    } catch (e) {
+      issues.push({ path: "(root)", message: jsonParseError(schemaText, e as Error) });
+      return { parsed: null, schemaIssues: issues };
+    }
+    if (!p || typeof p !== "object" || Array.isArray(p)) {
+      issues.push({ path: "(root)", message: "Schema must be a JSON object." });
+      return { parsed: null, schemaIssues: issues };
+    }
+    const totalFields = validateSchemaStructure(p, [], issues);
+    if (totalFields > MAX_FIELDS) {
+      issues.push({
+        path: "(root)",
+        message: `Schema has ${totalFields} fields. Max ${MAX_FIELDS}.`,
+      });
+    }
+    return {
+      parsed: issues.length === 0 ? (p as object) : null,
+      schemaIssues: issues,
+    };
   }, [schemaText]);
 
   const built = useMemo(() => {
-    if (urlError || schemaError || !parsed) return null;
+    if (urlError || schemaIssues.length > 0 || !parsed) return null;
     return buildSnippets(url.trim(), schemaText, mode, parsed);
-  }, [url, schemaText, mode, parsed, urlError, schemaError]);
+  }, [url, schemaText, mode, parsed, urlError, schemaIssues]);
 
   return (
     <div className="space-y-6">
@@ -242,23 +399,36 @@ export function Playground() {
               rows={8}
               className={cn(
                 "w-full resize-y rounded-md border bg-background/60 px-3 py-2 font-mono text-[13px] leading-relaxed text-foreground outline-none transition focus:ring-2",
-                schemaError
+                schemaIssues.length > 0
                   ? "border-destructive/60 focus:ring-destructive/40"
                   : "border-border/60 focus:border-primary/50 focus:ring-primary/20",
               )}
             />
-            {schemaError ? (
-              <p className="mt-1.5 flex items-start gap-1.5 text-xs text-destructive">
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span className="font-mono">{schemaError}</span>
-              </p>
+            {schemaIssues.length > 0 ? (
+              <ul className="mt-1.5 space-y-1">
+                {schemaIssues.map((issue, i) => (
+                  <li
+                    key={i}
+                    className="flex items-start gap-1.5 text-xs text-destructive"
+                  >
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      <code className="font-mono text-destructive/80">{issue.path}</code>
+                      <span className="mx-1.5 text-destructive/50">·</span>
+                      <span>{issue.message}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
             ) : (
               <p className="mt-1.5 text-xs text-muted-foreground">
                 Field types: <code className="font-mono text-foreground">string</code>,{" "}
                 <code className="font-mono text-foreground">number</code>,{" "}
                 <code className="font-mono text-foreground">boolean</code>,{" "}
-                <code className="font-mono text-foreground">date</code>, or array variants like{" "}
-                <code className="font-mono text-foreground">string[]</code>.
+                <code className="font-mono text-foreground">date</code>,{" "}
+                <code className="font-mono text-foreground">url</code>, or array variants like{" "}
+                <code className="font-mono text-foreground">string[]</code>. Nest objects up to{" "}
+                {MAX_DEPTH} levels.
               </p>
             )}
           </div>
