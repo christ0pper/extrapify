@@ -15,7 +15,7 @@ export function Nav() {
           <a href="#example" className="text-sm text-muted-foreground transition hover:text-foreground">Example</a>
           <a href="#use-cases" className="text-sm text-muted-foreground transition hover:text-foreground">Use cases</a>
           <a href="#pricing" className="text-sm text-muted-foreground transition hover:text-foreground">Pricing</a>
-          <a href="#docs" className="text-sm text-muted-foreground transition hover:text-foreground">Docs</a>
+          <a href="/docs" className="text-sm text-muted-foreground transition hover:text-foreground">Docs</a>
         </nav>
 
         <div className="flex items-center gap-2">
