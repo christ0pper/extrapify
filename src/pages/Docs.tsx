@@ -216,7 +216,10 @@ export default function Docs() {
               <p className="mt-2 text-muted-foreground">A single endpoint to learn.</p>
             </div>
 
-            <div className="rounded-xl border border-border/60 bg-gradient-card p-5 shadow-card">
+            <div
+              id="ref-endpoint"
+              className="scroll-mt-24 rounded-xl border border-border/60 bg-gradient-card p-5 shadow-card"
+            >
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-md bg-primary/15 px-2 py-1 font-mono text-xs font-semibold text-primary">
                   POST
@@ -379,13 +382,26 @@ function ParamsTable({ title, rows }: { title: string; rows: Row[] }) {
         {rows.map((r, i) => (
           <div
             key={r.name}
+            id={`ref-${r.name}`}
             className={cn(
-              "grid gap-1 px-5 py-3.5 sm:grid-cols-[minmax(140px,200px)_1fr] sm:gap-6",
+              "group grid scroll-mt-24 gap-1 px-5 py-3.5 sm:grid-cols-[minmax(140px,200px)_1fr] sm:gap-6",
               i !== rows.length - 1 && "border-b border-border/40",
             )}
           >
             <div className="flex flex-wrap items-center gap-2">
-              <code className="font-mono text-sm text-foreground">{r.name}</code>
+              <a
+                href={`#ref-${r.name}`}
+                className="font-mono text-sm text-foreground transition hover:text-primary"
+              >
+                {r.name}
+              </a>
+              <a
+                href={`#ref-${r.name}`}
+                aria-label={`Anchor link to ${r.name}`}
+                className="font-mono text-xs text-muted-foreground/40 opacity-0 transition group-hover:opacity-100 hover:text-primary"
+              >
+                #
+              </a>
               <span className="font-mono text-xs text-[hsl(var(--code-property))]">{r.type}</span>
               {r.required ? (
                 <span className="rounded-sm bg-destructive/15 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-destructive">
