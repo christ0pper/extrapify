@@ -1,0 +1,334 @@
+import { useMemo, useState } from "react";
+import { AlertCircle } from "lucide-react";
+import { CodeBlock } from "./CodeBlock";
+import { cn } from "@/lib/utils";
+
+type Lang = "curl" | "javascript" | "python";
+type Mode = "single" | "list";
+
+const BASE_URL = "https://your-api.vercel.app";
+const MAX_URL = 2048;
+const MAX_SCHEMA = 4000;
+
+// Generate a mock value for a given schema type string
+function mockValue(type: string): unknown {
+  const t = type.trim().toLowerCase();
+  if (t.endsWith("[]")) return [mockValue(t.slice(0, -2)), mockValue(t.slice(0, -2))];
+  switch (t) {
+    case "string":
+      return "example value";
+    case "number":
+    case "integer":
+    case "int":
+    case "float":
+      return 42;
+    case "boolean":
+    case "bool":
+      return true;
+    case "date":
+    case "datetime":
+      return "2025-01-01T00:00:00Z";
+    case "url":
+      return "https://example.com";
+    default:
+      return null;
+  }
+}
+
+function buildMockExtracted(schema: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(schema)) {
+    if (typeof v === "string") out[k] = mockValue(v);
+    else if (v && typeof v === "object" && !Array.isArray(v))
+      out[k] = buildMockExtracted(v as Record<string, unknown>);
+    else out[k] = null;
+  }
+  return out;
+}
+
+// Pretty-print JSON with 2-space indent, then re-indent for nested code blocks
+function indent(json: string, spaces: number): string {
+  const pad = " ".repeat(spaces);
+  return json
+    .split("\n")
+    .map((line, i) => (i === 0 ? line : pad + line))
+    .join("\n");
+}
+
+interface Built {
+  curl: string;
+  js: string;
+  py: string;
+  response: string;
+}
+
+function buildSnippets(url: string, schemaText: string, mode: Mode, parsed: object): Built {
+  const schemaPretty = JSON.stringify(parsed, null, 2);
+  const bodyObj: Record<string, unknown> = { url, schema: parsed };
+  if (mode === "list") bodyObj.mode = "list";
+  const bodyPretty = JSON.stringify(bodyObj, null, 2);
+
+  const curl = `curl -X POST ${BASE_URL}/api/v1/extract \\
+  -H "Content-Type: application/json" \\
+  -H "x-api-key: sk_live_..." \\
+  -d '${indent(bodyPretty, 2)}'`;
+
+  const js = `const res = await fetch("${BASE_URL}/api/v1/extract", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "x-api-key": process.env.EXTRACT_API_KEY,
+  },
+  body: JSON.stringify(${indent(bodyPretty, 2)}),
+});
+
+const data = await res.json();
+console.log(data.extracted);`;
+
+  const py = `import os, requests
+
+res = requests.post(
+    "${BASE_URL}/api/v1/extract",
+    headers={
+        "Content-Type": "application/json",
+        "x-api-key": os.environ["EXTRACT_API_KEY"],
+    },
+    json=${indent(bodyPretty, 4)},
+)
+
+print(res.json()["extracted"])`;
+
+  // Mock response
+  const extracted = buildMockExtracted(parsed as Record<string, unknown>);
+  const responseObj = {
+    extracted: mode === "list" ? [extracted, extracted] : extracted,
+    confidence: 0.97,
+    tokens_used: 128,
+  };
+  const response = JSON.stringify(responseObj, null, 2);
+
+  return { curl, js, py, response };
+}
+
+const DEFAULT_SCHEMA = `{
+  "title": "string",
+  "author": "string",
+  "published_at": "date",
+  "tags": "string[]"
+}`;
+
+export function Playground() {
+  const [url, setUrl] = useState("https://example.com/blog/article");
+  const [schemaText, setSchemaText] = useState(DEFAULT_SCHEMA);
+  const [mode, setMode] = useState<Mode>("single");
+  const [tab, setTab] = useState<Lang>("curl");
+
+  // Validate URL
+  const urlError = useMemo(() => {
+    const v = url.trim();
+    if (!v) return "URL is required.";
+    if (v.length > MAX_URL) return `URL must be under ${MAX_URL} characters.`;
+    try {
+      const u = new URL(v);
+      if (u.protocol !== "http:" && u.protocol !== "https:")
+        return "URL must use http or https.";
+    } catch {
+      return "Invalid URL.";
+    }
+    return null;
+  }, [url]);
+
+  // Validate + parse schema
+  const { parsed, schemaError } = useMemo(() => {
+    if (schemaText.length > MAX_SCHEMA)
+      return { parsed: null, schemaError: `Schema must be under ${MAX_SCHEMA} characters.` };
+    try {
+      const p = JSON.parse(schemaText);
+      if (!p || typeof p !== "object" || Array.isArray(p))
+        return { parsed: null, schemaError: "Schema must be a JSON object." };
+      if (Object.keys(p).length === 0)
+        return { parsed: null, schemaError: "Schema must have at least one field." };
+      return { parsed: p as object, schemaError: null };
+    } catch (e) {
+      return { parsed: null, schemaError: (e as Error).message };
+    }
+  }, [schemaText]);
+
+  const built = useMemo(() => {
+    if (urlError || schemaError || !parsed) return null;
+    return buildSnippets(url.trim(), schemaText, mode, parsed);
+  }, [url, schemaText, mode, parsed, urlError, schemaError]);
+
+  return (
+    <div className="space-y-6">
+      {/* Inputs */}
+      <div className="rounded-xl border border-border/60 bg-gradient-card p-5 shadow-card">
+        <div className="grid gap-5 md:grid-cols-2">
+          {/* URL + mode */}
+          <div className="space-y-4">
+            <div>
+              <label
+                htmlFor="pg-url"
+                className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-muted-foreground"
+              >
+                URL
+              </label>
+              <input
+                id="pg-url"
+                type="url"
+                value={url}
+                maxLength={MAX_URL}
+                onChange={(e) => setUrl(e.target.value)}
+                spellCheck={false}
+                className={cn(
+                  "w-full rounded-md border bg-background/60 px-3 py-2 font-mono text-sm text-foreground outline-none transition placeholder:text-muted-foreground/60 focus:ring-2",
+                  urlError
+                    ? "border-destructive/60 focus:ring-destructive/40"
+                    : "border-border/60 focus:border-primary/50 focus:ring-primary/20",
+                )}
+                placeholder="https://example.com"
+              />
+              {urlError && (
+                <p className="mt-1.5 flex items-center gap-1.5 text-xs text-destructive">
+                  <AlertCircle className="h-3.5 w-3.5" />
+                  {urlError}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <span className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-muted-foreground">
+                Mode
+              </span>
+              <div className="inline-flex rounded-lg border border-border/60 bg-secondary/40 p-1">
+                {(["single", "list"] as Mode[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMode(m)}
+                    className={cn(
+                      "rounded-md px-3 py-1.5 font-mono text-xs transition",
+                      mode === m
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {mode === "single"
+                  ? "Returns one object matching the schema."
+                  : "Returns an array of objects (e.g. for listings)."}
+              </p>
+            </div>
+          </div>
+
+          {/* Schema */}
+          <div>
+            <label
+              htmlFor="pg-schema"
+              className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-muted-foreground"
+            >
+              Schema (JSON)
+            </label>
+            <textarea
+              id="pg-schema"
+              value={schemaText}
+              maxLength={MAX_SCHEMA}
+              onChange={(e) => setSchemaText(e.target.value)}
+              spellCheck={false}
+              rows={8}
+              className={cn(
+                "w-full resize-y rounded-md border bg-background/60 px-3 py-2 font-mono text-[13px] leading-relaxed text-foreground outline-none transition focus:ring-2",
+                schemaError
+                  ? "border-destructive/60 focus:ring-destructive/40"
+                  : "border-border/60 focus:border-primary/50 focus:ring-primary/20",
+              )}
+            />
+            {schemaError ? (
+              <p className="mt-1.5 flex items-start gap-1.5 text-xs text-destructive">
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span className="font-mono">{schemaError}</span>
+              </p>
+            ) : (
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                Field types: <code className="font-mono text-foreground">string</code>,{" "}
+                <code className="font-mono text-foreground">number</code>,{" "}
+                <code className="font-mono text-foreground">boolean</code>,{" "}
+                <code className="font-mono text-foreground">date</code>, or array variants like{" "}
+                <code className="font-mono text-foreground">string[]</code>.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Output */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+              Request
+            </h3>
+            <div className="inline-flex rounded-lg border border-border/60 bg-secondary/40 p-1">
+              {(["curl", "javascript", "python"] as Lang[]).map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => setTab(l)}
+                  className={cn(
+                    "rounded-md px-2.5 py-1 font-mono text-xs transition",
+                    tab === l
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {built ? (
+            <>
+              {tab === "curl" && (
+                <CodeBlock code={built.curl} lang="bash" filename="extract.sh" />
+              )}
+              {tab === "javascript" && (
+                <CodeBlock code={built.js} lang="ts" filename="extract.ts" />
+              )}
+              {tab === "python" && (
+                <CodeBlock code={built.py} lang="ts" filename="extract.py" />
+              )}
+            </>
+          ) : (
+            <EmptyState message="Fix the input errors above to generate a request." />
+          )}
+        </div>
+
+        <div className="space-y-3">
+          <div className="flex h-[34px] items-center">
+            <h3 className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+              Mock response
+            </h3>
+          </div>
+          {built ? (
+            <CodeBlock code={built.response} lang="json" filename="response.json" />
+          ) : (
+            <EmptyState message="The response shape will appear here." />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EmptyState({ message }: { message: string }) {
+  return (
+    <div className="flex min-h-[200px] items-center justify-center rounded-xl border border-dashed border-border/60 bg-secondary/20 p-6 text-center text-sm text-muted-foreground">
+      {message}
+    </div>
+  );
+}

@@ -2,10 +2,12 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Braces, ArrowLeft } from "lucide-react";
 import { CodeBlock } from "@/components/landing/CodeBlock";
+import { Playground } from "@/components/landing/Playground";
 import { cn } from "@/lib/utils";
 
 const sections = [
   { id: "quick-start", label: "Quick start" },
+  { id: "playground", label: "Try it" },
   { id: "reference", label: "API reference" },
   { id: "examples", label: "Code examples" },
   { id: "errors", label: "Error handling" },
@@ -194,6 +196,17 @@ export default function Docs() {
                 <CodeBlock code={extractResp} lang="json" filename="response.json" />
               </div>
             </div>
+          </section>
+
+          {/* Playground */}
+          <section id="playground" className="scroll-mt-24 space-y-6">
+            <div>
+              <h2 className="text-2xl font-semibold tracking-tight">Try it</h2>
+              <p className="mt-2 text-muted-foreground">
+                Edit the URL and schema — we'll generate the matching request and a mock response shape.
+              </p>
+            </div>
+            <Playground />
           </section>
 
           {/* API Reference */}
