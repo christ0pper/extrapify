@@ -399,23 +399,36 @@ export function Playground() {
               rows={8}
               className={cn(
                 "w-full resize-y rounded-md border bg-background/60 px-3 py-2 font-mono text-[13px] leading-relaxed text-foreground outline-none transition focus:ring-2",
-                schemaError
+                schemaIssues.length > 0
                   ? "border-destructive/60 focus:ring-destructive/40"
                   : "border-border/60 focus:border-primary/50 focus:ring-primary/20",
               )}
             />
-            {schemaError ? (
-              <p className="mt-1.5 flex items-start gap-1.5 text-xs text-destructive">
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span className="font-mono">{schemaError}</span>
-              </p>
+            {schemaIssues.length > 0 ? (
+              <ul className="mt-1.5 space-y-1">
+                {schemaIssues.map((issue, i) => (
+                  <li
+                    key={i}
+                    className="flex items-start gap-1.5 text-xs text-destructive"
+                  >
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      <code className="font-mono text-destructive/80">{issue.path}</code>
+                      <span className="mx-1.5 text-destructive/50">·</span>
+                      <span>{issue.message}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
             ) : (
               <p className="mt-1.5 text-xs text-muted-foreground">
                 Field types: <code className="font-mono text-foreground">string</code>,{" "}
                 <code className="font-mono text-foreground">number</code>,{" "}
                 <code className="font-mono text-foreground">boolean</code>,{" "}
-                <code className="font-mono text-foreground">date</code>, or array variants like{" "}
-                <code className="font-mono text-foreground">string[]</code>.
+                <code className="font-mono text-foreground">date</code>,{" "}
+                <code className="font-mono text-foreground">url</code>, or array variants like{" "}
+                <code className="font-mono text-foreground">string[]</code>. Nest objects up to{" "}
+                {MAX_DEPTH} levels.
               </p>
             )}
           </div>
