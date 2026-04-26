@@ -245,12 +245,116 @@ print(res.json()["extracted"])`;
   return { curl, js, py, response };
 }
 
-const DEFAULT_SCHEMA = `{
-  "title": "string",
-  "author": "string",
-  "published_at": "date",
-  "tags": "string[]"
-}`;
+// ---- Templates -------------------------------------------------------------
+
+interface Template {
+  id: string;
+  label: string;
+  description: string;
+  url: string;
+  mode: Mode;
+  schema: Record<string, string>;
+}
+
+const TEMPLATES: Template[] = [
+  {
+    id: "article",
+    label: "Blog article",
+    description: "Title, author, body, publish date.",
+    url: "https://example.com/blog/article",
+    mode: "single",
+    schema: {
+      title: "string",
+      author: "string",
+      published_at: "date",
+      tags: "string[]",
+    },
+  },
+  {
+    id: "product",
+    label: "E-commerce product",
+    description: "Name, price, stock, image gallery.",
+    url: "https://example.com/products/widget",
+    mode: "single",
+    schema: {
+      name: "string",
+      price: "number",
+      currency: "string",
+      in_stock: "boolean",
+      images: "url[]",
+    },
+  },
+  {
+    id: "listing",
+    label: "Search results",
+    description: "Array of items with title and link.",
+    url: "https://example.com/search?q=laptops",
+    mode: "list",
+    schema: {
+      title: "string",
+      url: "url",
+      price: "number",
+    },
+  },
+  {
+    id: "job",
+    label: "Job posting",
+    description: "Role, company, location, salary.",
+    url: "https://example.com/jobs/123",
+    mode: "single",
+    schema: {
+      title: "string",
+      company: "string",
+      location: "string",
+      remote: "boolean",
+      salary_min: "number",
+      salary_max: "number",
+      posted_at: "date",
+    },
+  },
+];
+
+const DEFAULT_SCHEMA = JSON.stringify(TEMPLATES[0].schema, null, 2);
+
+// ---- Field builder helpers -------------------------------------------------
+
+interface BuilderField {
+  key: string;
+  base: LeafType;
+  isArray: boolean;
+}
+
+// Try to convert the JSON text into a flat list of fields. Returns null if
+// the schema contains nested objects (in that case, builder is hidden and
+// users edit JSON directly).
+function schemaTextToFields(text: string): BuilderField[] | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const out: BuilderField[] = [];
+  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+    if (typeof v !== "string") return null; // nested objects → bail
+    const raw = v.trim().toLowerCase();
+    const isArray = raw.endsWith("[]");
+    const base = (isArray ? raw.slice(0, -2) : raw) as LeafType;
+    if (!(SUPPORTED_TYPES as readonly string[]).includes(base)) return null;
+    out.push({ key: k, base, isArray });
+  }
+  return out;
+}
+
+function fieldsToSchemaText(fields: BuilderField[]): string {
+  const obj: Record<string, string> = {};
+  for (const f of fields) {
+    if (!f.key.trim()) continue;
+    obj[f.key] = f.isArray ? `${f.base}[]` : f.base;
+  }
+  return JSON.stringify(obj, null, 2);
+}
 
 export function Playground() {
   const [url, setUrl] = useState("https://example.com/blog/article");
