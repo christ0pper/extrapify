@@ -94,7 +94,7 @@ export default function Docs() {
             <div className="flex h-8 w-8 items-center justify-center rounded-md bg-gradient-accent text-primary-foreground shadow-glow">
               <Braces className="h-4 w-4" strokeWidth={2.5} />
             </div>
-            <span className="font-semibold tracking-tight">ExtractAPI</span>
+            <span className="font-semibold tracking-tight">Extrapify</span>
             <span className="ml-2 rounded-md border border-border/60 bg-secondary/50 px-2 py-0.5 font-mono text-xs text-muted-foreground">
               docs
             </span>
@@ -341,8 +341,8 @@ export default function Docs() {
 
           <footer className="border-t border-border/40 pt-8 text-sm text-muted-foreground">
             Need something else?{" "}
-            <a href="mailto:support@extractapi.dev" className="text-foreground underline-offset-4 hover:underline">
-              support@extractapi.dev
+            <a href="mailto:support@extrapify.dev" className="text-foreground underline-offset-4 hover:underline">
+              support@extrapify.dev
             </a>
           </footer>
         </main>

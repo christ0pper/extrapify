@@ -9,7 +9,7 @@ export function Footer() {
             <div className="flex h-7 w-7 items-center justify-center rounded-md bg-gradient-accent text-primary-foreground">
               <Braces className="h-3.5 w-3.5" strokeWidth={2.5} />
             </div>
-            <span className="font-semibold">ExtractAPI</span>
+            <span className="font-semibold">Extrapify</span>
           </a>
           <p className="mt-3 max-w-xs text-sm text-muted-foreground">
             Structured JSON from any webpage. Built for developers.
@@ -23,7 +23,7 @@ export function Footer() {
             <Github className="h-4 w-4" />
             GitHub
           </a>
-          <a href="mailto:hello@extractapi.dev" className="text-sm text-muted-foreground transition hover:text-foreground">
+          <a href="mailto:hello@extrapify.dev" className="text-sm text-muted-foreground transition hover:text-foreground">
             Contact
           </a>
         </nav>
@@ -31,7 +31,7 @@ export function Footer() {
 
       <div className="border-t border-border/60">
         <div className="container flex flex-col items-start justify-between gap-2 py-5 font-mono text-xs text-muted-foreground md:flex-row md:items-center">
-          <span>© {new Date().getFullYear()} ExtractAPI, Inc.</span>
+          <span>© {new Date().getFullYear()} Extrapify, Inc.</span>
           <span>status: <span className="text-primary">● operational</span></span>
         </div>
       </div>
