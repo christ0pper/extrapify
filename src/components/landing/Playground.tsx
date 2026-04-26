@@ -683,6 +683,26 @@ export function Playground() {
         </div>
       </div>
 
+      {/* Deep links into API reference */}
+      <div className="rounded-xl border border-border/60 bg-secondary/30 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
+          <span className="font-mono uppercase tracking-wider text-muted-foreground">
+            Reference
+          </span>
+          <RefLink href="#ref-endpoint">
+            <span className="font-mono text-[hsl(var(--code-method))]">POST</span>
+            <span className="font-mono">/api/v1/extract</span>
+          </RefLink>
+          <span className="text-border">·</span>
+          <RefLink href="#ref-x-api-key">x-api-key</RefLink>
+          <RefLink href="#ref-Content-Type">Content-Type</RefLink>
+          <span className="text-border">·</span>
+          <RefLink href="#ref-url">url</RefLink>
+          <RefLink href="#ref-schema">schema</RefLink>
+          {mode === "list" && <RefLink href="#ref-mode">mode</RefLink>}
+        </div>
+      </div>
+
       {/* Output */}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-3">
