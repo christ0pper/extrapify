@@ -552,10 +552,86 @@ export function Playground() {
           </div>
 
           {/* Schema */}
-          <div>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+                Fields
+              </span>
+              {builderFields && (
+                <button
+                  type="button"
+                  onClick={addField}
+                  disabled={builderFields.length >= MAX_FIELDS}
+                  className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/60 px-2 py-1 text-xs text-muted-foreground transition hover:border-primary/50 hover:text-foreground disabled:opacity-40"
+                >
+                  <Plus className="h-3 w-3" />
+                  Add field
+                </button>
+              )}
+            </div>
+
+            {builderFields ? (
+              <div className="space-y-2">
+                {builderFields.length === 0 && (
+                  <p className="rounded-md border border-dashed border-border/60 bg-secondary/20 p-3 text-center text-xs text-muted-foreground">
+                    No fields. Add one or pick a template above.
+                  </p>
+                )}
+                {builderFields.map((f, i) => (
+                  <div
+                    key={i}
+                    className="grid grid-cols-[minmax(0,1fr)_120px_auto_auto] items-center gap-2"
+                  >
+                    <input
+                      value={f.key}
+                      onChange={(e) => patchField(i, { key: e.target.value })}
+                      placeholder="field_name"
+                      spellCheck={false}
+                      className="w-full rounded-md border border-border/60 bg-background/60 px-2.5 py-1.5 font-mono text-xs text-foreground outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+                    />
+                    <select
+                      value={f.base}
+                      onChange={(e) =>
+                        patchField(i, { base: e.target.value as LeafType })
+                      }
+                      className="w-full rounded-md border border-border/60 bg-background/60 px-2 py-1.5 font-mono text-xs text-foreground outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+                    >
+                      {SUPPORTED_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                    <label className="inline-flex items-center gap-1.5 rounded-md border border-border/60 bg-background/60 px-2 py-1.5 font-mono text-xs text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={f.isArray}
+                        onChange={(e) => patchField(i, { isArray: e.target.checked })}
+                        className="h-3 w-3 accent-primary"
+                      />
+                      array
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => removeField(i)}
+                      aria-label={`Remove ${f.key}`}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border/60 bg-background/60 text-muted-foreground transition hover:border-destructive/60 hover:text-destructive"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-md border border-dashed border-border/60 bg-secondary/20 p-3 text-xs text-muted-foreground">
+                Field builder is disabled while the schema contains nested objects or
+                invalid JSON. Edit the JSON below directly.
+              </p>
+            )}
+
             <label
               htmlFor="pg-schema"
-              className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-muted-foreground"
+              className="mt-2 block font-mono text-xs uppercase tracking-wider text-muted-foreground"
             >
               Schema (JSON)
             </label>
