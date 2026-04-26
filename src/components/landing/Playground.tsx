@@ -461,6 +461,32 @@ export function Playground() {
 
   return (
     <div className="space-y-6">
+      {/* Templates */}
+      <div className="rounded-xl border border-border/60 bg-gradient-card p-4 shadow-card">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-1 inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-muted-foreground">
+            <Sparkles className="h-3.5 w-3.5 text-primary" />
+            Templates
+          </span>
+          {TEMPLATES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => applyTemplate(t)}
+              title={t.description}
+              className={cn(
+                "rounded-md border px-2.5 py-1 text-xs transition",
+                activeTemplate === t.id
+                  ? "border-primary/50 bg-primary/10 text-foreground"
+                  : "border-border/60 bg-secondary/40 text-muted-foreground hover:border-primary/40 hover:text-foreground",
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Inputs */}
       <div className="rounded-xl border border-border/60 bg-gradient-card p-5 shadow-card">
         <div className="grid gap-5 md:grid-cols-2">
