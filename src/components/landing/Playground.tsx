@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertCircle, Plus, Trash2, Sparkles } from "lucide-react";
+import { AlertCircle, Plus, Trash2, Sparkles, ArrowUpRight } from "lucide-react";
 import { CodeBlock } from "./CodeBlock";
 import { cn } from "@/lib/utils";
 
@@ -683,6 +683,26 @@ export function Playground() {
         </div>
       </div>
 
+      {/* Deep links into API reference */}
+      <div className="rounded-xl border border-border/60 bg-secondary/30 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
+          <span className="font-mono uppercase tracking-wider text-muted-foreground">
+            Reference
+          </span>
+          <RefLink href="#ref-endpoint">
+            <span className="font-mono text-[hsl(var(--code-method))]">POST</span>
+            <span className="font-mono">/api/v1/extract</span>
+          </RefLink>
+          <span className="text-border">·</span>
+          <RefLink href="#ref-x-api-key">x-api-key</RefLink>
+          <RefLink href="#ref-Content-Type">Content-Type</RefLink>
+          <span className="text-border">·</span>
+          <RefLink href="#ref-url">url</RefLink>
+          <RefLink href="#ref-schema">schema</RefLink>
+          {mode === "list" && <RefLink href="#ref-mode">mode</RefLink>}
+        </div>
+      </div>
+
       {/* Output */}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-3">
@@ -740,6 +760,18 @@ export function Playground() {
         </div>
       </div>
     </div>
+  );
+}
+
+function RefLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <a
+      href={href}
+      className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/60 px-2 py-1 font-mono text-xs text-muted-foreground transition hover:border-primary/50 hover:text-foreground"
+    >
+      <span className="inline-flex items-center gap-1">{children}</span>
+      <ArrowUpRight className="h-3 w-3 opacity-60" />
+    </a>
   );
 }
 
