@@ -1,0 +1,36 @@
+import Link from "next/link";
+import { Braces } from "lucide-react";
+
+export function Footer() {
+  return (
+    <footer className="border-t border-border/60">
+      <div className="container flex flex-col items-start justify-between gap-8 py-12 md:flex-row md:items-center">
+        <div>
+          <Link href="/" className="flex items-center gap-2">
+            
+            <span className="font-semibold">Extrapify</span>
+          </Link>
+          <p className="mt-3 max-w-xs text-sm text-muted-foreground">
+            Structured JSON from any webpage. Built for developers.
+          </p>
+        </div>
+
+        <nav className="flex flex-wrap items-center gap-x-8 gap-y-3">
+          <Link href="/docs" className="text-sm text-muted-foreground transition hover:text-foreground">Docs</Link>
+          <a href="#pricing" className="text-sm text-muted-foreground transition hover:text-foreground">Pricing</a>
+          
+          <a href="mailto:hello@extrapify.dev" className="text-sm text-muted-foreground transition hover:text-foreground">
+            Contact
+          </a>
+        </nav>
+      </div>
+
+      <div className="border-t border-border/60">
+        <div className="container flex flex-col items-start justify-between gap-2 py-5 font-mono text-xs text-muted-foreground md:flex-row md:items-center">
+          <span>© {new Date().getFullYear()} Extrapify, Inc.</span>
+          
+        </div>
+      </div>
+    </footer>
+  );
+}
