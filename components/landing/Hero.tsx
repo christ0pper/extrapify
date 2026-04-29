@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, BookOpen } from "lucide-react";
 import { CodeBlock } from "../CodeBlock";
 
-const heroSnippet = `curl -X POST https://api.extrapify.dev/v1/extract \\
+const heroSnippet = `curl -X POST https://extrapify.vercel.app/api/v1/create-key \\
   -H "x-api-key: sk_live_..." \\
   -H "content-type: application/json" \\
   -d '{
