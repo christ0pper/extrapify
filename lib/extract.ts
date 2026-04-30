@@ -1,17 +1,71 @@
-import { JSDOM } from 'jsdom';
-import { Readability } from '@mozilla/readability';
+import { parse } from 'node-html-parser';
 
-export function extractReadableContent(html: string, url: string) {
+export function extractReadableContent(html: string, _url: string): string {
   try {
-    const dom = new JSDOM(html, { url });
+    const root = parse(html);
 
-    const reader = new Readability(dom.window.document);
-    const article = reader.parse();
+    // Remove noise elements
+    const noiseSelectors = [
+      'script',
+      'style',
+      'noscript',
+      'nav',
+      'header',
+      'footer',
+      'aside',
+      'iframe',
+      'svg',
+      'form',
+      '[role="navigation"]',
+      '[role="banner"]',
+      '[role="contentinfo"]',
+      '.nav',
+      '.navbar',
+      '.sidebar',
+      '.footer',
+      '.header',
+      '.ads',
+      '.advertisement',
+      '.cookie-banner',
+      '.popup',
+    ];
 
-    // Main readable content
-    let content = article?.textContent || '';
+    for (const selector of noiseSelectors) {
+      root.querySelectorAll(selector).forEach((el) => el.remove());
+    }
 
-    // Fallback if readability fails
+    // Try to find the main content area first
+    const contentSelectors = [
+      'main',
+      'article',
+      '[role="main"]',
+      '.content',
+      '.main-content',
+      '.post-content',
+      '.article-body',
+      '.entry-content',
+      '#content',
+      '#main',
+    ];
+
+    let contentEl = null;
+    for (const selector of contentSelectors) {
+      contentEl = root.querySelector(selector);
+      if (contentEl) break;
+    }
+
+    // Fall back to body if no content area found
+    const target = contentEl || root.querySelector('body') || root;
+
+    // Extract and clean text
+    let content = target
+      .textContent
+      .replace(/\t/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')  // collapse excessive newlines
+      .replace(/[ ]{2,}/g, ' ')     // collapse multiple spaces
+      .trim();
+
+    // Fallback if content is still too short
     if (!content || content.length < 200) {
       content = html
         .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
@@ -23,8 +77,12 @@ export function extractReadableContent(html: string, url: string) {
     }
 
     return content;
-  } catch (err) {
-    // Ultimate fallback
-    return html.slice(0, 5000);
+  } catch {
+    // Ultimate fallback — strip tags manually
+    return html
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 5000);
   }
 }

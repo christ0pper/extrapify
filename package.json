@@ -50,6 +50,7 @@
     "jsdom": "^28.1.0",
     "lucide-react": "^1.11.0",
     "next": "16.2.4",
+    "node-html-parser": "^7.1.0",
     "openai": "^6.34.0",
     "p-retry": "^8.0.0",
     "puppeteer": "^24.42.0",
