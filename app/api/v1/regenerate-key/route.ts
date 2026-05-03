@@ -1,22 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { supabase } from '../../../../lib/supabase';
+import { findApiKeyByRawKey, normalizeApiKey } from '../../../../lib/api-keys';
 import { hashApiKey } from '../../../../lib/hash';
+import { supabase } from '../../../../lib/supabase';
 
 export async function POST(req: NextRequest) {
   try {
     const { key } = await req.json();
-    if (!key || typeof key !== 'string') {
+    const normalizedKey = normalizeApiKey(key);
+
+    if (!normalizedKey) {
       return NextResponse.json({ error: 'Missing key' }, { status: 400 });
     }
 
-    const oldHash = hashApiKey(key.trim());
-
-    const { data: existing, error: lookupErr } = await supabase
-      .from('api_keys')
-      .select('id')
-      .eq('key_hash', oldHash)
-      .maybeSingle();
+    const { data: existing, error: lookupErr } = await findApiKeyByRawKey(
+      normalizedKey,
+      'id'
+    );
 
     if (lookupErr || !existing) {
       return NextResponse.json({ error: 'API key not found' }, { status: 404 });

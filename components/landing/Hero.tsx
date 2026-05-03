@@ -36,7 +36,7 @@ export function Hero() {
 
           <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <a
-              href="#cta"
+              href="#pricing"
               className="group inline-flex h-11 items-center justify-center gap-2 rounded-md bg-gradient-accent px-5 text-sm font-medium text-primary-foreground shadow-glow transition hover:opacity-90"
             >
               Get API access

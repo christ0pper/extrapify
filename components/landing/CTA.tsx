@@ -16,7 +16,7 @@ export function CTA() {
 
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <a
-              href="#"
+              href="#pricing"
               className="group inline-flex h-11 items-center justify-center gap-2 rounded-md bg-gradient-accent px-6 text-sm font-medium text-primary-foreground shadow-glow transition hover:opacity-90"
             >
               Get API key

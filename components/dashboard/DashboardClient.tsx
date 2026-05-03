@@ -4,14 +4,6 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Copy, RefreshCw, Loader2, ExternalLink } from "lucide-react";
 
-type DashboardData = {
-  tier: string | null;
-  requests_used: number;
-  requests_limit: number;
-  created_at: string;
-  month: { extractions: number; cost_usd: number; tokens_used: number };
-};
-
 type Extraction = {
   id: string;
   url: string;
@@ -21,6 +13,19 @@ type Extraction = {
   confidence: number | null;
   created_at: string;
 };
+
+type DashboardData = {
+  tier: string | null;
+  requests_used: number;
+  requests_limit: number;
+  created_at: string;
+  month: { extractions: number; cost_usd: number; tokens_used: number };
+  extractions: Extraction[];
+};
+
+function getErrorMessage(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback;
+}
 
 function maskKey(key: string) {
   if (!key) return "";
@@ -46,30 +51,30 @@ export function DashboardClient() {
     setLoading(true);
     setError(null);
     try {
-      const [dashRes, extRes] = await Promise.all([
-        fetch(`/api/v1/dashboard?key=${encodeURIComponent(keyToUse)}`),
-        fetch(`/api/v1/extractions?key=${encodeURIComponent(keyToUse)}`),
-      ]);
+      const dashRes = await fetch("/api/v1/dashboard", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key: keyToUse }),
+      });
 
-      if (dashRes.status === 404 || extRes.status === 404) {
+      if (dashRes.status === 404) {
         setError("API key not found.");
         setApiKey(null);
         setData(null);
         setExtractions([]);
         return;
       }
-      if (!dashRes.ok || !extRes.ok) {
+      if (!dashRes.ok) {
         throw new Error("Failed to load dashboard");
       }
 
       const dash = (await dashRes.json()) as DashboardData;
-      const ext = (await extRes.json()) as { extractions: Extraction[] };
 
       setApiKey(keyToUse);
       setData(dash);
-      setExtractions(ext.extractions);
+      setExtractions(dash.extractions);
 
-      const successWithConf = ext.extractions.filter(
+      const successWithConf = dash.extractions.filter(
         (e) => e.status === "success" && typeof e.confidence === "number"
       );
       setAvgConfidence(
@@ -78,17 +83,17 @@ export function DashboardClient() {
               successWithConf.length
           : null
       );
-    } catch (e: any) {
-      setError(e?.message ?? "Something went wrong");
+    } catch (error: unknown) {
+      setError(getErrorMessage(error, "Something went wrong"));
     } finally {
       setLoading(false);
     }
   }
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!keyInput.trim()) return;
-    loadDashboard(keyInput.trim());
+    await loadDashboard(keyInput.trim());
   }
 
   async function handleCopy() {
@@ -112,8 +117,8 @@ export function DashboardClient() {
       setKeyInput(json.api_key);
       await loadDashboard(json.api_key);
       setConfirmRegen(false);
-    } catch (e: any) {
-      setError(e?.message ?? "Failed to regenerate");
+    } catch (error: unknown) {
+      setError(getErrorMessage(error, "Failed to regenerate"));
     } finally {
       setRegenLoading(false);
     }
@@ -168,7 +173,7 @@ export function DashboardClient() {
           </button>
           <p className="mt-4 text-center text-xs text-muted-foreground">
             Don't have a key?{" "}
-            <Link href="/#cta" className="text-foreground underline-offset-4 hover:underline">
+            <Link href="/#pricing" className="text-foreground underline-offset-4 hover:underline">
               Get one →
             </Link>
           </p>

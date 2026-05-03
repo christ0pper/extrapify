@@ -1,20 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { findApiKeyByRawKey, normalizeApiKey } from '../../../../lib/api-keys';
 import { supabase } from '../../../../lib/supabase';
-import { hashApiKey } from '../../../../lib/hash';
+
+type ExtractionRow = {
+  id: string;
+  url: string;
+  status: string;
+  tokens_used: number | null;
+  cost_usd: number | null;
+  result: Record<string, unknown> | Array<Record<string, unknown>> | null;
+  created_at: string;
+  schema: Record<string, string> | null;
+};
 
 export async function GET(req: NextRequest) {
-  const key = req.nextUrl.searchParams.get('key')?.trim();
+  const key = normalizeApiKey(req.nextUrl.searchParams.get('key'));
   if (!key) {
     return NextResponse.json({ error: 'Missing key' }, { status: 400 });
   }
 
-  const hashedKey = hashApiKey(key);
-
-  const { data: keyRow, error: keyErr } = await supabase
-    .from('api_keys')
-    .select('id')
-    .eq('key_hash', hashedKey)
-    .maybeSingle();
+  const { data: keyRow, error: keyErr } = await findApiKeyByRawKey(key, 'id');
 
   if (keyErr || !keyRow) {
     return NextResponse.json({ error: 'API key not found' }, { status: 404 });
@@ -32,29 +37,33 @@ export async function GET(req: NextRequest) {
   }
 
   // Compute confidence per row from result + schema (matches /extract logic)
-  const rows = (data ?? []).map((r: any) => {
+  const rows = ((data ?? []) as ExtractionRow[]).map((row) => {
     let confidence: number | null = null;
-    if (r.status === 'success' && r.result && r.schema) {
-      const totalFields = Object.keys(r.schema).length;
-      const items = Array.isArray(r.result) ? r.result : [r.result];
+
+    if (row.status === 'success' && row.result && row.schema) {
+      const totalFields = Object.keys(row.schema).length;
+      const items = Array.isArray(row.result) ? row.result : [row.result];
+
       if (totalFields && items.length) {
         confidence =
-          items.reduce((acc: number, item: any) => {
+          items.reduce((acc, item) => {
             const filled = Object.values(item ?? {}).filter(
               (v) => v !== null && v !== ''
             ).length;
+
             return acc + filled / totalFields;
           }, 0) / items.length;
       }
     }
+
     return {
-      id: r.id,
-      url: r.url,
-      status: r.status,
-      tokens_used: r.tokens_used,
-      cost_usd: r.cost_usd,
+      id: row.id,
+      url: row.url,
+      status: row.status,
+      tokens_used: row.tokens_used,
+      cost_usd: row.cost_usd,
       confidence,
-      created_at: r.created_at,
+      created_at: row.created_at,
     };
   });
 

@@ -20,10 +20,10 @@ export function Nav() {
         <div className="flex items-center gap-2">
           
           <a
-            href="#cta"
+            href="/dashboard"
             className="inline-flex items-center rounded-md bg-foreground px-3.5 py-1.5 text-sm font-medium text-background transition hover:bg-foreground/90"
           >
-            Get API key
+            Already have access?
           </a>
         </div>
       </div>

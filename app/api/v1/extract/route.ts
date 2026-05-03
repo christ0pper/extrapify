@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { extractReadableContent } from '../../../../lib/extract';
 import Anthropic from '@anthropic-ai/sdk';
 import pRetry from 'p-retry';
+import { findApiKeyByRawKey, normalizeApiKey } from '../../../../lib/api-keys';
 import { supabase } from '../../../../lib/supabase';
-import { hashApiKey } from '../../../../lib/hash';
 
 // Pinned to claude-sonnet-4-6 ($3/M input, $15/M output).
 // Check https://docs.anthropic.com/en/docs/about-claude/models/overview for newer versions.
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 🔐 API key
-    const apiKey = req.headers.get('x-api-key')?.trim();
+    const apiKey = normalizeApiKey(req.headers.get('x-api-key'));
     if (!apiKey) {
       return NextResponse.json(
         { error: 'Missing API key' },
@@ -65,13 +65,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const hashedKey = hashApiKey(apiKey);
-
-    const { data, error } = await supabase
-      .from('api_keys')
-      .select('*')
-      .eq('key_hash', hashedKey)
-      .maybeSingle();
+    const { data, error } = await findApiKeyByRawKey(apiKey);
 
     if (!data || error) {
       return NextResponse.json(
