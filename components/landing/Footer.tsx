@@ -19,7 +19,7 @@ export function Footer() {
           <Link href="/docs" className="text-sm text-muted-foreground transition hover:text-foreground">Docs</Link>
           <a href="/#pricing" className="text-sm text-muted-foreground transition hover:text-foreground">Pricing</a>
           
-          <a href="mailto:hello@extrapify.dev" className="text-sm text-muted-foreground transition hover:text-foreground">
+          <a href="mailto:contact@extrapify.com" className="text-sm text-muted-foreground transition hover:text-foreground">
             Contact
           </a>
         </nav>
@@ -28,8 +28,11 @@ export function Footer() {
       <div className="border-t border-border/60">
         <div className="container flex flex-col items-start justify-between gap-2 py-5 font-mono text-xs text-muted-foreground md:flex-row md:items-center">
           <span>© {new Date().getFullYear()} Extrapify, Inc.</span>
-          
+          <a href="mailto:contact@extrapify.com" className="text-sm text-muted-foreground transition hover:text-foreground">
+            contact@extrapify.com
+          </a>
         </div>
+        
       </div>
     </footer>
   );
