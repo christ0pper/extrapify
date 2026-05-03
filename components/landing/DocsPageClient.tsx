@@ -15,14 +15,14 @@ const sections = [
   { id: "notes", label: "Notes & limits" },
 ];
 
-const createKey = `curl -X POST https://extrapify.vercel.app/api/v1/create-key`;
+const createKey = `curl -X POST https://extrapify.com/api/v1/create-key`;
 
 const createKeyResp = `{
   "api_key": "sk_live_a1b2c3d4e5f6g7h8i9j0",
   "message": "Store this key securely. It will not be shown again."
 }`;
 
-const extractCurl = `curl -X POST https://extrapify.vercel.app/api/v1/extract \\
+const extractCurl = `curl -X POST https://extrapify.com/api/v1/extract \\
   -H "Content-Type: application/json" \\
   -H "x-api-key: sk_live_..." \\
   -d '{
@@ -45,7 +45,7 @@ const schemaExample = `{
   "tags": "string[]"
 }`;
 
-const jsExample = `const res = await fetch("https://extrapify.vercel.app/api/v1/extract", {
+const jsExample = `const res = await fetch("https://extrapify.com/api/v1/extract", {
   method: "POST",
   headers: {
     "Content-Type": "application/json",
@@ -63,7 +63,7 @@ console.log(data.extracted);`;
 const pyExample = `import os, requests
 
 res = requests.post(
-    "https://extrapify.vercel.app/api/v1/extract",
+    "https://extrapify.com/api/v1/extract",
     headers={
         "Content-Type": "application/json",
         "x-api-key": os.environ["EXTRACT_API_KEY"],
@@ -138,7 +138,7 @@ export function DocsPageClient() {
                 v1
               </span>
               <span className="rounded-md border border-border/60 bg-secondary/50 px-2 py-1 text-muted-foreground">
-                Base URL: https://extrapify.vercel.app
+                Base URL: https://extrapify.com
               </span>
             </div>
           </section>

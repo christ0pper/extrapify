@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 type Lang = "curl" | "javascript" | "python";
 type Mode = "single" | "list";
 
-const BASE_URL = "https://extrapify.vercel.app";
+const BASE_URL = "https://extrapify.com";
 const MAX_URL = 2048;
 const MAX_SCHEMA = 4000;
 
