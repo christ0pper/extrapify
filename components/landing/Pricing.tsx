@@ -3,25 +3,25 @@ import { Check } from "lucide-react";
 const tiers = [
   {
     name: "Starter",
-    price: 10,
+    price: 15,
     calls: "500",
-    perCall: "$0.020",
+    perCall: "$0.030",
     features: ["All endpoints", "JSON schema validation", "7-day log retention"],
   },
   {
     name: "Builder",
-    price: 25,
+    price: 39,
     calls: "1,500",
-    perCall: "$0.017",
-    features: ["Everything in Starter", "Priority queue", "Webhook results", "30-day logs"],
+    perCall: "$0.026",
+    features: ["Everything in Starter", "Lower per-call cost", "Email support"],
     featured: true,
   },
   {
     name: "Scale",
-    price: 80,
+    price: 120,
     calls: "6,000",
-    perCall: "$0.013",
-    features: ["Everything in Builder", "99.9% uptime SLA", "Concurrent requests up to 50"],
+    perCall: "$0.020",
+    features: ["Everything in Builder", "Lowest per-call cost", "Priority support"],
   },
 ];
 

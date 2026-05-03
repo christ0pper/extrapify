@@ -15,8 +15,7 @@ const request = `POST /v1/extract
 }`;
 
 const response = `{
-  "ok": true,
-  "data": {
+  "extracted": {
     "product_name": "iPhone 15 Pro",
     "starting_price_usd": 999,
     "colors": [
@@ -36,7 +35,8 @@ const response = `{
       }
     ]
   },
-  "usage": { "credits": 1 }
+  "confidence": 0.97,
+  "tokens_used": 1840
 }`;
 
 export function Example() {

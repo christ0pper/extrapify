@@ -32,7 +32,7 @@ export function CTA() {
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 font-mono text-xs text-muted-foreground">
             <span>· No credit card</span>
-            <span>· 100 free credits</span>
+            <span>· 10 free extractions</span>
             <span>· Cancel anytime</span>
           </div>
         </div>
