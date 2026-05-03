@@ -321,8 +321,8 @@ export function DocsPageClient() {
 
           <footer className="border-t border-border/40 pt-8 text-sm text-muted-foreground">
             Need something else?{" "}
-            <a href="mailto:support@extrapify.dev" className="text-foreground underline-offset-4 hover:underline">
-              support@extrapify.dev
+            <a href="mailto:contact@extrapify.com" className="text-foreground underline-offset-4 hover:underline">
+              contact@extrapify.com
             </a>
           </footer>
         </main>
