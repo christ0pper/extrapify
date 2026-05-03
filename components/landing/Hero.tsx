@@ -2,17 +2,15 @@ import Link from "next/link";
 import { ArrowRight, BookOpen } from "lucide-react";
 import { CodeBlock } from "../CodeBlock";
 
-const heroSnippet = `curl -X POST https://extrapify.vercel.app/api/v1/create-key \\
+const heroSnippet = `curl -X POST https://extrapify.vercel.app/api/v1/extract \\
   -H "x-api-key: sk_live_..." \\
   -H "content-type: application/json" \\
   -d '{
     "url": "https://news.ycombinator.com",
     "schema": {
-      "stories": [{
-        "title": "string",
-        "url": "string",
-        "points": "number"
-      }]
+      "title": "string",
+      "points": "number",
+      "author": "string"
     }
   }'`;
 
