@@ -126,6 +126,7 @@ export function DashboardClient() {
 
   // ---------- Lookup screen ----------
   if (!apiKey || !data) {
+    
     return (
       <div className="mx-auto max-w-xl">
         <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">

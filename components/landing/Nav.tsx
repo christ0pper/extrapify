@@ -11,9 +11,9 @@ export function Nav() {
         </Link>
 
         <nav className="hidden items-center gap-8 md:flex">
-          <a href="#example" className="text-sm text-muted-foreground transition hover:text-foreground">Example</a>
-          <a href="#use-cases" className="text-sm text-muted-foreground transition hover:text-foreground">Use cases</a>
-          <a href="#pricing" className="text-sm text-muted-foreground transition hover:text-foreground">Pricing</a>
+          <a href="/#example" className="text-sm text-muted-foreground transition hover:text-foreground">Example</a>
+          <a href="/#use-cases" className="text-sm text-muted-foreground transition hover:text-foreground">Use cases</a>
+          <a href="/#pricing" className="text-sm text-muted-foreground transition hover:text-foreground">Pricing</a>
           <Link href="/docs" className="text-sm text-muted-foreground transition hover:text-foreground">Docs</Link>
         </nav>
 
@@ -23,7 +23,7 @@ export function Nav() {
             href="/dashboard"
             className="inline-flex items-center rounded-md bg-foreground px-3.5 py-1.5 text-sm font-medium text-background transition hover:bg-foreground/90"
           >
-            Already have access?
+            Already have key?
           </a>
         </div>
       </div>

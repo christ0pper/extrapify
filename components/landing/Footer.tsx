@@ -17,7 +17,7 @@ export function Footer() {
 
         <nav className="flex flex-wrap items-center gap-x-8 gap-y-3">
           <Link href="/docs" className="text-sm text-muted-foreground transition hover:text-foreground">Docs</Link>
-          <a href="#pricing" className="text-sm text-muted-foreground transition hover:text-foreground">Pricing</a>
+          <a href="/#pricing" className="text-sm text-muted-foreground transition hover:text-foreground">Pricing</a>
           
           <a href="mailto:hello@extrapify.dev" className="text-sm text-muted-foreground transition hover:text-foreground">
             Contact
