@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { SpeedInsights } from "@vercel/speed-insights/next"
 import { CTA } from '@/components/landing/CTA';
 import { Example } from '@/components/landing/Example';
 import { Footer } from '@/components/landing/Footer';
