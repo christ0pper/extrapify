@@ -1,5 +1,4 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { CodeBlock } from "@/components/CodeBlock";
 import { cn } from "@/lib/utils";
@@ -77,11 +76,31 @@ res = requests.post(
 print(res.json()["extracted"])`;
 
 const errors: { code: string; name: string; desc: string }[] = [
-  { code: "401", name: "Invalid API key", desc: "Missing or malformed x-api-key header." },
-  { code: "402", name: "Credits exhausted", desc: "Your plan has no remaining extractions." },
-  { code: "422", name: "Invalid schema", desc: "Schema is not a valid JSON object of typed fields." },
-  { code: "429", name: "Too many requests", desc: "You exceeded the per-minute rate limit." },
-  { code: "500", name: "Internal server error", desc: "Something went wrong on our side. Retry with backoff." },
+  {
+    code: "401",
+    name: "Invalid API key",
+    desc: "Missing or malformed x-api-key header.",
+  },
+  {
+    code: "402",
+    name: "Credits exhausted",
+    desc: "Your plan has no remaining extractions.",
+  },
+  {
+    code: "422",
+    name: "Invalid schema",
+    desc: "Schema is not a valid JSON object of typed fields.",
+  },
+  {
+    code: "429",
+    name: "Too many requests",
+    desc: "You exceeded the per-minute rate limit.",
+  },
+  {
+    code: "500",
+    name: "Internal server error",
+    desc: "Something went wrong on our side. Retry with backoff.",
+  },
 ];
 
 export function DocsPageClient() {
@@ -125,13 +144,15 @@ export function DocsPageClient() {
 
         <main className="min-w-0 space-y-20">
           <section>
-            <p className="font-mono text-xs uppercase tracking-wider text-primary">Documentation</p>
+            <p className="font-mono text-xs uppercase tracking-wider text-primary">
+              Documentation
+            </p>
             <h1 className="mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">
               Extrapify Docs
             </h1>
             <p className="mt-4 max-w-2xl text-lg text-muted-foreground">
-              Extract structured JSON from any webpage using a schema. One endpoint, predictable
-              output, no parsing logic.
+              Extract structured JSON from any webpage using a schema. One
+              endpoint, predictable output, no parsing logic.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-2 font-mono text-xs">
               <span className="rounded-md border border-border/60 bg-secondary/50 px-2 py-1 text-muted-foreground">
@@ -145,7 +166,9 @@ export function DocsPageClient() {
 
           <section id="quick-start" className="scroll-mt-24 space-y-6">
             <div>
-              <h2 className="text-2xl font-semibold tracking-tight">Quick start</h2>
+              <h2 className="text-2xl font-semibold tracking-tight">
+                Quick start
+              </h2>
               <p className="mt-2 text-muted-foreground">
                 Two requests and you have structured data. No SDK required.
               </p>
@@ -165,7 +188,11 @@ export function DocsPageClient() {
               </div>
               <div className="grid gap-4 md:grid-cols-2">
                 <CodeBlock code={createKey} lang="bash" filename="request.sh" />
-                <CodeBlock code={createKeyResp} lang="json" filename="response.json" />
+                <CodeBlock
+                  code={createKeyResp}
+                  lang="json"
+                  filename="response.json"
+                />
               </div>
             </div>
 
@@ -182,8 +209,16 @@ export function DocsPageClient() {
                 </h3>
               </div>
               <div className="grid gap-4 md:grid-cols-2">
-                <CodeBlock code={extractCurl} lang="bash" filename="extract.sh" />
-                <CodeBlock code={extractResp} lang="json" filename="response.json" />
+                <CodeBlock
+                  code={extractCurl}
+                  lang="bash"
+                  filename="extract.sh"
+                />
+                <CodeBlock
+                  code={extractResp}
+                  lang="json"
+                  filename="response.json"
+                />
               </div>
             </div>
           </section>
@@ -192,7 +227,8 @@ export function DocsPageClient() {
             <div>
               <h2 className="text-2xl font-semibold tracking-tight">Try it</h2>
               <p className="mt-2 text-muted-foreground">
-                Edit the URL and schema - we&apos;ll generate the matching request and a mock response shape.
+                Edit the URL and schema - we&apos;ll generate the matching
+                request and a mock response shape.
               </p>
             </div>
             <DocsPlayground />
@@ -200,8 +236,12 @@ export function DocsPageClient() {
 
           <section id="reference" className="scroll-mt-24 space-y-6">
             <div>
-              <h2 className="text-2xl font-semibold tracking-tight">API reference</h2>
-              <p className="mt-2 text-muted-foreground">A single endpoint to learn.</p>
+              <h2 className="text-2xl font-semibold tracking-tight">
+                API reference
+              </h2>
+              <p className="mt-2 text-muted-foreground">
+                A single endpoint to learn.
+              </p>
             </div>
 
             <div
@@ -219,7 +259,12 @@ export function DocsPageClient() {
             <ParamsTable
               title="Headers"
               rows={[
-                { name: "x-api-key", type: "string", required: true, desc: "Your secret API key." },
+                {
+                  name: "x-api-key",
+                  type: "string",
+                  required: true,
+                  desc: "Your secret API key.",
+                },
                 {
                   name: "Content-Type",
                   type: "string",
@@ -232,7 +277,12 @@ export function DocsPageClient() {
             <ParamsTable
               title="Body"
               rows={[
-                { name: "url", type: "string", required: true, desc: "The page to extract from." },
+                {
+                  name: "url",
+                  type: "string",
+                  required: true,
+                  desc: "The page to extract from.",
+                },
                 {
                   name: "schema",
                   type: "object",
@@ -252,25 +302,42 @@ export function DocsPageClient() {
               <h3 className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
                 Example schema
               </h3>
-              <CodeBlock code={schemaExample} lang="json" filename="schema.json" />
+              <CodeBlock
+                code={schemaExample}
+                lang="json"
+                filename="schema.json"
+              />
             </div>
           </section>
 
           <section id="examples" className="scroll-mt-24 space-y-6">
             <div>
-              <h2 className="text-2xl font-semibold tracking-tight">Code examples</h2>
-              <p className="mt-2 text-muted-foreground">Drop-in snippets for the basics.</p>
+              <h2 className="text-2xl font-semibold tracking-tight">
+                Code examples
+              </h2>
+              <p className="mt-2 text-muted-foreground">
+                Drop-in snippets for the basics.
+              </p>
             </div>
 
-            <DocsCodeExamples curl={extractCurl} js={jsExample} py={pyExample} />
+            <DocsCodeExamples
+              curl={extractCurl}
+              js={jsExample}
+              py={pyExample}
+            />
           </section>
 
           <section id="errors" className="scroll-mt-24 space-y-6">
             <div>
-              <h2 className="text-2xl font-semibold tracking-tight">Error handling</h2>
+              <h2 className="text-2xl font-semibold tracking-tight">
+                Error handling
+              </h2>
               <p className="mt-2 text-muted-foreground">
                 Standard HTTP status codes. The body always includes{" "}
-                <code className="font-mono text-xs text-foreground">{"{ error: string }"}</code>.
+                <code className="font-mono text-xs text-foreground">
+                  {"{ error: string }"}
+                </code>
+                .
               </p>
             </div>
 
@@ -288,7 +355,9 @@ export function DocsPageClient() {
                     index !== errors.length - 1 && "border-b border-border/40",
                   )}
                 >
-                  <span className="font-mono text-destructive">{error.code}</span>
+                  <span className="font-mono text-destructive">
+                    {error.code}
+                  </span>
                   <span className="font-medium">{error.name}</span>
                   <span className="text-muted-foreground">{error.desc}</span>
                 </div>
@@ -297,7 +366,9 @@ export function DocsPageClient() {
           </section>
 
           <section id="notes" className="scroll-mt-24 space-y-4">
-            <h2 className="text-2xl font-semibold tracking-tight">Notes & limitations</h2>
+            <h2 className="text-2xl font-semibold tracking-tight">
+              Notes & limitations
+            </h2>
             <ul className="space-y-2 text-muted-foreground">
               <li className="flex gap-3">
                 <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" />
@@ -305,12 +376,16 @@ export function DocsPageClient() {
               </li>
               <li className="flex gap-3">
                 <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" />
-                Some JavaScript-heavy sites may not render fully yet - headless rendering is on the roadmap.
+                Some JavaScript-heavy sites may not render fully yet - headless
+                rendering is on the roadmap.
               </li>
               <li className="flex gap-3">
                 <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" />
                 Responses are generated using an LLM. Use the{" "}
-                <code className="font-mono text-xs text-foreground">confidence</code> field to gate downstream logic.
+                <code className="font-mono text-xs text-foreground">
+                  confidence
+                </code>{" "}
+                field to gate downstream logic.
               </li>
               <li className="flex gap-3">
                 <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" />
@@ -320,8 +395,18 @@ export function DocsPageClient() {
           </section>
 
           <footer className="border-t border-border/40 pt-8 text-sm text-muted-foreground">
-            Need something else?{" "}
-            <a href="mailto:contact@extrapify.com" className="text-foreground underline-offset-4 hover:underline">
+            Need something else? Review our{" "}
+            <Link
+              href="/terms"
+              className="text-foreground underline-offset-4 hover:underline"
+            >
+              Terms and Conditions
+            </Link>{" "}
+            or email{" "}
+            <a
+              href="mailto:contact@extrapify.com"
+              className="text-foreground underline-offset-4 hover:underline"
+            >
               contact@extrapify.com
             </a>
           </footer>
@@ -341,7 +426,9 @@ interface Row {
 function ParamsTable({ title, rows }: { title: string; rows: Row[] }) {
   return (
     <div className="space-y-3">
-      <h3 className="font-mono text-xs uppercase tracking-wider text-muted-foreground">{title}</h3>
+      <h3 className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+        {title}
+      </h3>
       <div className="overflow-hidden rounded-xl border border-border/60 bg-gradient-card shadow-card">
         {rows.map((row, index) => (
           <div
@@ -366,7 +453,9 @@ function ParamsTable({ title, rows }: { title: string; rows: Row[] }) {
               >
                 #
               </a>
-              <span className="font-mono text-xs text-[hsl(var(--code-property))]">{row.type}</span>
+              <span className="font-mono text-xs text-[hsl(var(--code-property))]">
+                {row.type}
+              </span>
               {row.required ? (
                 <span className="rounded-sm bg-destructive/15 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-destructive">
                   required

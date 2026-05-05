@@ -22,16 +22,14 @@ export function Hero() {
 
       <div className="container relative pt-20 pb-24 md:pt-28 md:pb-32">
         <div className="mx-auto max-w-3xl text-center">
-          
-
           <h1 className="text-balance text-4xl font-semibold tracking-tight sm:text-5xl md:text-6xl">
             Extract structured data from any webpage with{" "}
             <span className="text-gradient">one API call</span>
           </h1>
 
           <p className="mx-auto mt-6 max-w-2xl text-balance text-lg leading-relaxed text-muted-foreground">
-            Define a JSON schema, send a URL, get clean structured data back.
-            No HTML parsing. No prompt engineering. No flaky scrapers.
+            Define a JSON schema, send a URL, get clean structured data back. No
+            HTML parsing. No prompt engineering. No flaky scrapers.
           </p>
 
           <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">

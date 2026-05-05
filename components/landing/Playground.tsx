@@ -1,7 +1,13 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { AlertCircle, Plus, Trash2, Sparkles, ArrowUpRight } from "lucide-react";
+import {
+  AlertCircle,
+  Plus,
+  Trash2,
+  Sparkles,
+  ArrowUpRight,
+} from "lucide-react";
 import { ClientCodeBlock } from "@/components/ClientCodeBlock";
 import { cn } from "@/lib/utils";
 
@@ -63,9 +69,12 @@ function mockValue(node: unknown): unknown {
   return null;
 }
 
-function buildMockExtracted(schema: Record<string, unknown>): Record<string, unknown> {
+function buildMockExtracted(
+  schema: Record<string, unknown>,
+): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(schema)) out[key] = mockValue(value);
+  for (const [key, value] of Object.entries(schema))
+    out[key] = mockValue(value);
   return out;
 }
 
@@ -78,7 +87,11 @@ function pathLabel(path: string[]): string {
   return path.length === 0 ? "(root)" : path.join(".");
 }
 
-function validateSchemaStructure(node: unknown, path: string[], issues: SchemaIssue[]): number {
+function validateSchemaStructure(
+  node: unknown,
+  path: string[],
+  issues: SchemaIssue[],
+): number {
   if (path.length > MAX_DEPTH) {
     issues.push({
       path: pathLabel(path),
@@ -103,7 +116,10 @@ function validateSchemaStructure(node: unknown, path: string[], issues: SchemaIs
   if (typeof node === "string") {
     const raw = node.trim();
     if (raw === "") {
-      issues.push({ path: pathLabel(path), message: "Type string cannot be empty." });
+      issues.push({
+        path: pathLabel(path),
+        message: "Type string cannot be empty.",
+      });
       return 1;
     }
     const openCount = (raw.match(/\[/g) ?? []).length;
@@ -142,7 +158,10 @@ function validateSchemaStructure(node: unknown, path: string[], issues: SchemaIs
   if (typeof node === "object") {
     const entries = Object.entries(node as Record<string, unknown>);
     if (entries.length === 0) {
-      issues.push({ path: pathLabel(path), message: "Object must have at least one field." });
+      issues.push({
+        path: pathLabel(path),
+        message: "Object must have at least one field.",
+      });
       return 0;
     }
     let count = 0;
@@ -191,7 +210,12 @@ interface Built {
   response: string;
 }
 
-function buildSnippets(url: string, schemaText: string, mode: Mode, parsed: object): Built {
+function buildSnippets(
+  url: string,
+  schemaText: string,
+  mode: Mode,
+  parsed: object,
+): Built {
   const bodyObj: Record<string, unknown> = { url, schema: parsed };
   if (mode === "list") bodyObj.mode = "list";
   const bodyPretty = JSON.stringify(bodyObj, null, 2);
@@ -318,9 +342,12 @@ function schemaTextToFields(text: string): BuilderField[] | null {
   } catch {
     return null;
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    return null;
   const out: BuilderField[] = [];
-  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+  for (const [key, value] of Object.entries(
+    parsed as Record<string, unknown>,
+  )) {
     if (typeof value !== "string") return null;
     const raw = value.trim().toLowerCase();
     const isArray = raw.endsWith("[]");
@@ -345,9 +372,14 @@ export function Playground() {
   const [schemaText, setSchemaText] = useState(DEFAULT_SCHEMA);
   const [mode, setMode] = useState<Mode>("single");
   const [tab, setTab] = useState<Lang>("curl");
-  const [activeTemplate, setActiveTemplate] = useState<string | null>("article");
+  const [activeTemplate, setActiveTemplate] = useState<string | null>(
+    "article",
+  );
 
-  const builderFields = useMemo(() => schemaTextToFields(schemaText), [schemaText]);
+  const builderFields = useMemo(
+    () => schemaTextToFields(schemaText),
+    [schemaText],
+  );
 
   function applyTemplate(template: Template) {
     setUrl(template.url);
@@ -380,13 +412,18 @@ export function Playground() {
 
   function patchField(index: number, patch: Partial<BuilderField>) {
     if (!builderFields) return;
-    updateFields(builderFields.map((field, i) => (i === index ? { ...field, ...patch } : field)));
+    updateFields(
+      builderFields.map((field, i) =>
+        i === index ? { ...field, ...patch } : field,
+      ),
+    );
   }
 
   const urlError = useMemo(() => {
     const value = url.trim();
     if (!value) return "URL is required.";
-    if (value.length > MAX_URL) return `URL must be under ${MAX_URL} characters.`;
+    if (value.length > MAX_URL)
+      return `URL must be under ${MAX_URL} characters.`;
     try {
       const parsed = new URL(value);
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
@@ -415,7 +452,10 @@ export function Playground() {
     try {
       value = JSON.parse(schemaText);
     } catch (error) {
-      issues.push({ path: "(root)", message: jsonParseError(schemaText, error as Error) });
+      issues.push({
+        path: "(root)",
+        message: jsonParseError(schemaText, error as Error),
+      });
       return { parsed: null, schemaIssues: issues };
     }
     if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -561,14 +601,20 @@ export function Playground() {
                   >
                     <input
                       value={field.key}
-                      onChange={(event) => patchField(index, { key: event.target.value })}
+                      onChange={(event) =>
+                        patchField(index, { key: event.target.value })
+                      }
                       placeholder="field_name"
                       spellCheck={false}
                       className="w-full rounded-md border border-border/60 bg-background/60 px-2.5 py-1.5 font-mono text-xs text-foreground outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
                     />
                     <select
                       value={field.base}
-                      onChange={(event) => patchField(index, { base: event.target.value as LeafType })}
+                      onChange={(event) =>
+                        patchField(index, {
+                          base: event.target.value as LeafType,
+                        })
+                      }
                       className="w-full rounded-md border border-border/60 bg-background/60 px-2 py-1.5 font-mono text-xs text-foreground outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
                     >
                       {SUPPORTED_TYPES.map((type) => (
@@ -581,7 +627,9 @@ export function Playground() {
                       <input
                         type="checkbox"
                         checked={field.isArray}
-                        onChange={(event) => patchField(index, { isArray: event.target.checked })}
+                        onChange={(event) =>
+                          patchField(index, { isArray: event.target.checked })
+                        }
                         className="h-3 w-3 accent-primary"
                       />
                       array
@@ -599,8 +647,8 @@ export function Playground() {
               </div>
             ) : (
               <p className="rounded-md border border-dashed border-border/60 bg-secondary/20 p-3 text-xs text-muted-foreground">
-                Field builder is disabled while the schema contains nested objects or
-                invalid JSON. Edit the JSON below directly.
+                Field builder is disabled while the schema contains nested
+                objects or invalid JSON. Edit the JSON below directly.
               </p>
             )}
 
@@ -636,7 +684,9 @@ export function Playground() {
                   >
                     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>
-                      <code className="font-mono text-destructive/80">{issue.path}</code>
+                      <code className="font-mono text-destructive/80">
+                        {issue.path}
+                      </code>
                       <span className="mx-1.5 text-destructive/50">·</span>
                       <span>{issue.message}</span>
                     </span>
@@ -645,13 +695,15 @@ export function Playground() {
               </ul>
             ) : (
               <p className="mt-1.5 text-xs text-muted-foreground">
-                Field types: <code className="font-mono text-foreground">string</code>,{" "}
+                Field types:{" "}
+                <code className="font-mono text-foreground">string</code>,{" "}
                 <code className="font-mono text-foreground">number</code>,{" "}
                 <code className="font-mono text-foreground">boolean</code>,{" "}
                 <code className="font-mono text-foreground">date</code>,{" "}
-                <code className="font-mono text-foreground">url</code>, or array variants like{" "}
-                <code className="font-mono text-foreground">string[]</code>. Nest objects up to{" "}
-                {MAX_DEPTH} levels.
+                <code className="font-mono text-foreground">url</code>, or array
+                variants like{" "}
+                <code className="font-mono text-foreground">string[]</code>.
+                Nest objects up to {MAX_DEPTH} levels.
               </p>
             )}
           </div>
@@ -664,7 +716,9 @@ export function Playground() {
             Reference
           </span>
           <RefLink href="#ref-endpoint">
-            <span className="font-mono text-[hsl(var(--code-method))]">POST</span>
+            <span className="font-mono text-[hsl(var(--code-method))]">
+              POST
+            </span>
             <span className="font-mono">/api/v1/extract</span>
           </RefLink>
           <span className="text-border">·</span>
@@ -705,13 +759,25 @@ export function Playground() {
           {built ? (
             <>
               {tab === "curl" && (
-                <ClientCodeBlock code={built.curl} lang="bash" filename="extract.sh" />
+                <ClientCodeBlock
+                  code={built.curl}
+                  lang="bash"
+                  filename="extract.sh"
+                />
               )}
               {tab === "javascript" && (
-                <ClientCodeBlock code={built.js} lang="ts" filename="extract.ts" />
+                <ClientCodeBlock
+                  code={built.js}
+                  lang="ts"
+                  filename="extract.ts"
+                />
               )}
               {tab === "python" && (
-                <ClientCodeBlock code={built.py} lang="ts" filename="extract.py" />
+                <ClientCodeBlock
+                  code={built.py}
+                  lang="ts"
+                  filename="extract.py"
+                />
               )}
             </>
           ) : (
@@ -726,7 +792,11 @@ export function Playground() {
             </h3>
           </div>
           {built ? (
-            <ClientCodeBlock code={built.response} lang="json" filename="response.json" />
+            <ClientCodeBlock
+              code={built.response}
+              lang="json"
+              filename="response.json"
+            />
           ) : (
             <EmptyState message="The response shape will appear here." />
           )}
