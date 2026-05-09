@@ -1,29 +1,5 @@
 import { Check } from "lucide-react";
-
-const tiers = [
-  {
-    name: "Starter",
-    price: 15,
-    calls: "500",
-    perCall: "$0.030",
-    features: ["All endpoints", "JSON schema validation", "7-day log retention"],
-  },
-  {
-    name: "Builder",
-    price: 39,
-    calls: "1,500",
-    perCall: "$0.026",
-    features: ["Everything in Starter", "Lower per-call cost", "Email support"],
-    featured: true,
-  },
-  {
-    name: "Scale",
-    price: 120,
-    calls: "6,000",
-    perCall: "$0.020",
-    features: ["Everything in Builder", "Lowest per-call cost", "Priority support"],
-  },
-];
+import { pricingTiers } from "@/lib/pricing";
 
 export function Pricing() {
   return (
@@ -39,7 +15,7 @@ export function Pricing() {
       </div>
 
       <div className="mx-auto mt-14 grid max-w-5xl gap-4 lg:grid-cols-3">
-        {tiers.map((tier) => (
+        {pricingTiers.map((tier) => (
           <div
             key={tier.name}
             className={`relative rounded-2xl border p-7 transition ${
@@ -57,12 +33,12 @@ export function Pricing() {
               {tier.name}
             </div>
             <div className="mt-4 flex items-baseline gap-1">
-              <span className="text-4xl font-semibold tracking-tight">${tier.price}</span>
+              <span className="text-4xl font-semibold tracking-tight">${tier.priceUsd}</span>
               <span className="text-sm text-muted-foreground">one-time</span>
             </div>
             <div className="mt-2 text-sm text-muted-foreground">
-              <span className="font-mono text-foreground">{tier.calls}</span> extractions ·{" "}
-              <span className="font-mono">{tier.perCall}</span>/call
+              <span className="font-mono text-foreground">{tier.credits.toLocaleString()}</span> extractions -{" "}
+              <span className="font-mono">${tier.perCallUsd.toFixed(3)}</span>/call
             </div>
 
             <a
@@ -89,7 +65,7 @@ export function Pricing() {
       </div>
 
       <p className="mt-8 text-center font-mono text-xs text-muted-foreground">
-        Need higher volume? <a href="#cta" className="text-foreground underline-offset-4 hover:underline">Contact sales →</a>
+        Need higher volume? <a href="#cta" className="text-foreground underline-offset-4 hover:underline">Contact sales -&gt;</a>
       </p>
     </section>
   );

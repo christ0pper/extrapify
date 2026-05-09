@@ -7,4 +7,9 @@ if (!serviceKey) {
   throw new Error('SUPABASE_SERVICE_ROLE_KEY is missing');
 }
 
-export const supabase = createClient(supabaseUrl, serviceKey);
+export const supabase = createClient(supabaseUrl, serviceKey, {
+  auth: {
+    autoRefreshToken: false,
+    persistSession: false,
+  },
+});
