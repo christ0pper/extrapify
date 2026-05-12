@@ -41,16 +41,21 @@ export function Pricing() {
               <span className="font-mono">${tier.perCallUsd.toFixed(3)}</span>/call
             </div>
 
-            <a
-              href="#cta"
+            <form
+              action="/api/payments/checkout"
+              method="post"
               className={`mt-6 inline-flex h-10 w-full items-center justify-center rounded-md text-sm font-medium transition ${
                 tier.featured
                   ? "bg-gradient-accent text-primary-foreground hover:opacity-90"
                   : "border border-border bg-secondary/60 text-foreground hover:border-primary/40 hover:bg-secondary"
               }`}
             >
-              Buy credits
-            </a>
+              <input type="hidden" name="purchaseKind" value="api_plan" />
+              <input type="hidden" name="tierKey" value={tier.key} />
+              <button type="submit" className="h-full w-full">
+                Buy credits
+              </button>
+            </form>
 
             <ul className="mt-6 space-y-2.5 border-t border-border/60 pt-6">
               {tier.features.map((feature) => (

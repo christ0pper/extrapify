@@ -1,0 +1,123 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { createApiKeyRecord } from '@/lib/api-key-factory';
+import {
+  setCheckoutStateCookie,
+  type CheckoutCookieState,
+} from '@/lib/checkout-state';
+import { getDodoClient } from '@/lib/dodo';
+import { findPricingTierByName, type PricingTierKey } from '@/lib/pricing';
+
+function getProductIdForTier(tierKey: PricingTierKey) {
+  const map: Record<PricingTierKey, string | undefined> = {
+    starter: process.env.DODO_PRODUCT_STARTER_ID,
+    builder: process.env.DODO_PRODUCT_BUILDER_ID,
+    scale: process.env.DODO_PRODUCT_SCALE_ID,
+  };
+
+  return map[tierKey] ?? null;
+}
+
+function getTipProductId() {
+  return process.env.DODO_PRODUCT_TIP_ID ?? null;
+}
+
+function absoluteUrl(request: NextRequest, path: string) {
+  return new URL(path, request.url).toString();
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const formData = await request.formData();
+    const purchaseKind = formData.get('purchaseKind');
+
+    if (purchaseKind !== 'api_plan' && purchaseKind !== 'tip') {
+      return NextResponse.json({ error: 'Invalid purchase kind' }, { status: 400 });
+    }
+
+    const dodo = getDodoClient();
+
+    if (purchaseKind === 'tip') {
+      const tipProductId = getTipProductId();
+
+      if (!tipProductId) {
+        throw new Error('DODO_PRODUCT_TIP_ID is missing');
+      }
+
+      const session = await dodo.checkoutSessions.create({
+        product_cart: [{ product_id: tipProductId, quantity: 1 }],
+        allowed_payment_method_types: ['credit', 'debit'],
+        metadata: {
+          purchase_kind: 'tip',
+        },
+        return_url: absoluteUrl(request, '/checkout/complete?kind=tip'),
+        cancel_url: absoluteUrl(request, '/checkout/cancel?kind=tip'),
+      });
+
+      return NextResponse.redirect(session.checkout_url ?? absoluteUrl(request, '/checkout/cancel?reason=missing-checkout-url'), 303);
+    }
+
+    const tierValue = formData.get('tierKey');
+
+    if (typeof tierValue !== 'string') {
+      return NextResponse.json({ error: 'Missing tier' }, { status: 400 });
+    }
+
+    const tier = findPricingTierByName(tierValue);
+
+    if (!tier) {
+      return NextResponse.json({ error: 'Unknown tier' }, { status: 400 });
+    }
+
+    const productId = getProductIdForTier(tier.key);
+
+    if (!productId) {
+      throw new Error(`Missing Dodo product ID for ${tier.key}`);
+    }
+
+    const { apiKeyId, rawKey } = await createApiKeyRecord({
+      requestsLimit: 0,
+      tier: null,
+    });
+
+    const state: CheckoutCookieState = {
+      kind: 'api_plan',
+      apiKeyId,
+      rawKey,
+      tierKey: tier.key,
+    };
+
+    await setCheckoutStateCookie(state);
+
+    const session = await dodo.checkoutSessions.create({
+      product_cart: [{ product_id: productId, quantity: 1 }],
+      allowed_payment_method_types: ['credit', 'debit'],
+      metadata: {
+        purchase_kind: 'api_plan',
+        api_key_id: apiKeyId,
+        tier_key: tier.key,
+        credits: String(tier.credits),
+      },
+      return_url: absoluteUrl(
+        request,
+        `/checkout/complete?kind=api_plan&tier=${tier.key}`
+      ),
+      cancel_url: absoluteUrl(
+        request,
+        `/checkout/cancel?kind=api_plan&tier=${tier.key}`
+      ),
+    });
+
+    return NextResponse.redirect(
+      session.checkout_url ??
+        absoluteUrl(request, '/checkout/cancel?reason=missing-checkout-url'),
+      303
+    );
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error ? error.message : 'Unable to create checkout';
+
+    console.error('DODO CHECKOUT ERROR:', message);
+
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

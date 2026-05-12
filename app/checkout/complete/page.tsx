@@ -1,0 +1,131 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { readCheckoutStateCookie } from '@/lib/checkout-state';
+import { findPricingTierByName } from '@/lib/pricing';
+import { supabase } from '@/lib/supabase';
+
+export const metadata: Metadata = {
+  title: 'Checkout Complete',
+  description: 'Payment completion and API key delivery.',
+};
+
+type CompletePageProps = {
+  searchParams: Promise<{
+    kind?: string | string[];
+    tier?: string | string[];
+  }>;
+};
+
+type ApiKeyStatusRow = {
+  requests_limit: number | null;
+};
+
+export default async function CheckoutCompletePage({
+  searchParams,
+}: CompletePageProps) {
+  const query = await searchParams;
+  const kind = Array.isArray(query.kind) ? query.kind[0] : query.kind;
+  const state = await readCheckoutStateCookie();
+
+  if (kind === 'tip') {
+    return (
+      <div className="min-h-screen bg-background text-foreground">
+        <main className="container flex min-h-screen items-center justify-center py-16">
+          <div className="max-w-xl rounded-3xl border border-border/80 bg-card p-8 text-center shadow-card">
+            <p className="font-mono text-[11px] uppercase tracking-[0.32em] text-primary">
+              Thank you
+            </p>
+            <h1 className="mt-4 text-3xl font-semibold tracking-tight">
+              Tip checkout is complete.
+            </h1>
+            <p className="mt-4 text-muted-foreground">
+              If the payment succeeded, thank you for supporting the developer.
+            </p>
+            <Link
+              href="/"
+              className="mt-6 inline-flex h-11 items-center justify-center rounded-xl bg-gradient-accent px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
+            >
+              Back to home
+            </Link>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (!state) {
+    return (
+      <div className="min-h-screen bg-background text-foreground">
+        <main className="container flex min-h-screen items-center justify-center py-16">
+          <div className="max-w-xl rounded-3xl border border-border/80 bg-card p-8 text-center shadow-card">
+            <h1 className="text-3xl font-semibold tracking-tight">
+              Purchase state not found.
+            </h1>
+            <p className="mt-4 text-muted-foreground">
+              If you just paid, wait a few seconds and refresh this page.
+            </p>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  const tier = findPricingTierByName(state.tierKey);
+  const { data } = await supabase
+    .from('api_keys')
+    .select('requests_limit')
+    .eq('id', state.apiKeyId)
+    .maybeSingle();
+
+  const keyStatus = data as ApiKeyStatusRow | null;
+  const isFulfilled = (keyStatus?.requests_limit ?? 0) > 0;
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <main className="container flex min-h-screen items-center justify-center py-16">
+        <div className="w-full max-w-2xl rounded-3xl border border-border/80 bg-card p-8 shadow-card">
+          <p className="font-mono text-[11px] uppercase tracking-[0.32em] text-primary">
+            API purchase
+          </p>
+          <h1 className="mt-4 text-3xl font-semibold tracking-tight">
+            {isFulfilled ? 'Your API key is ready.' : 'Finalizing your purchase.'}
+          </h1>
+          <p className="mt-4 text-muted-foreground">
+            {isFulfilled
+              ? `${tier?.name ?? 'Plan'} credits are now attached to this key. Store it securely.`
+              : 'We are waiting for payment confirmation from Dodo Payments. Refresh this page in a few seconds.'}
+          </p>
+
+          <div className="mt-6 rounded-2xl border border-border/80 bg-secondary/25 p-5">
+            <div className="text-sm text-muted-foreground">Plan</div>
+            <div className="mt-1 text-lg font-medium text-foreground">
+              {tier?.name ?? state.tierKey}
+            </div>
+          </div>
+
+          <div className="mt-4 rounded-2xl border border-border/80 bg-secondary/25 p-5">
+            <div className="text-sm text-muted-foreground">API key</div>
+            <code className="mt-3 block break-all rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground">
+              {isFulfilled ? state.rawKey : 'Waiting for payment confirmation...'}
+            </code>
+          </div>
+
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link
+              href="/docs"
+              className="inline-flex h-11 items-center justify-center rounded-xl bg-gradient-accent px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
+            >
+              Read the docs
+            </Link>
+            <Link
+              href="/dashboard"
+              className="inline-flex h-11 items-center justify-center rounded-xl border border-border bg-secondary/30 px-5 text-sm text-foreground transition hover:border-primary/40 hover:bg-secondary"
+            >
+              Open dashboard
+            </Link>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}

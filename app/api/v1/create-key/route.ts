@@ -1,43 +1,24 @@
-import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'crypto';
-import { supabase } from './../../../../lib/supabase';
-import { hashApiKey } from '../../../../lib/hash';
+import { NextResponse } from 'next/server';
+import { createApiKeyRecord } from '../../../../lib/api-key-factory';
+import { FREE_REQUEST_LIMIT } from '../../../../lib/pricing';
 
-export async function POST(req: NextRequest) {
+export async function POST() {
   try {
-    // 🔐 Generate secure random key
-    const rawKey = "sk_live_" + crypto.randomBytes(24).toString('hex');
-
-    // 🔒 Hash it
-    const keyHash = hashApiKey(rawKey);
-
-    // 💾 Store ONLY hash
-    const { error } = await supabase.from('api_keys').insert({
-      key_hash: keyHash,
-      requests_limit: 100, // free tier default
+    const { rawKey } = await createApiKeyRecord({
+      requestsLimit: FREE_REQUEST_LIMIT,
+      tier: 'free',
     });
 
-    if (error) {
-      console.error('DB ERROR:', error.message);
-
-      return NextResponse.json(
-        { error: 'Failed to create API key' },
-        { status: 500 }
-      );
-    }
-
-    // ✅ Return raw key ONCE
     return NextResponse.json({
       api_key: rawKey,
       message: 'Store this key securely. It will not be shown again.',
     });
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error ? error.message : 'Internal server error';
 
-  } catch (err: any) {
-    console.error('ERROR:', err?.message);
+    console.error('ERROR:', message);
 
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

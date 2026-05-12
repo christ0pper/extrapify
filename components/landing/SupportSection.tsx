@@ -2,9 +2,6 @@
 
 import { useState, type FormEvent } from 'react';
 
-const DONATE_HREF =
-  'mailto:contact@extrapify.com?subject=I%20want%20to%20donate%20to%20the%20developer';
-
 type SupportSectionProps = {
   compact?: boolean;
 };
@@ -77,20 +74,21 @@ export function SupportSection({ compact = false }: SupportSectionProps) {
             <p className="font-mono text-[11px] uppercase tracking-[0.32em] text-primary">
               Support the developer
             </p>
-            <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-              <h2 className="w-full text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            <h2 className="mt-4 w-full text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
               Send a thoughtful note or tip the developer directly.
-              </h2>
-              <a
-                href={DONATE_HREF}
-                className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl bg-gradient-accent px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
-              >
-                Tip the developer
-              </a>
-            </div>
+            </h2>
             <p className="mt-4 w-full text-base font-medium text-foreground/90">
               Appreciation, suggestions, bug reports, or a quick tip.
             </p>
+            <form action="/api/payments/checkout" method="post" className="mt-5">
+              <input type="hidden" name="purchaseKind" value="tip" />
+              <button
+                type="submit"
+                className="inline-flex h-11 items-center justify-center rounded-xl bg-gradient-accent px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
+              >
+                Tip the developer
+              </button>
+            </form>
           </div>
 
           <form
