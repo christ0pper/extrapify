@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { SpeedInsights } from "@vercel/speed-insights/next"
 import { CTA } from '@/components/landing/CTA';
 import { Example } from '@/components/landing/Example';
 import { Footer } from '@/components/landing/Footer';
@@ -8,6 +7,7 @@ import { Nav } from '@/components/landing/Nav';
 import { Pricing } from '@/components/landing/Pricing';
 import { Problem } from '@/components/landing/Problem';
 import { Solution } from '@/components/landing/Solution';
+import { SupportSection } from '@/components/landing/SupportSection';
 import { UseCases } from '@/components/landing/UseCases';
 
 export const metadata: Metadata = {
@@ -29,6 +29,7 @@ export default function Page() {
         <Pricing />
         <CTA />
       </main>
+      <SupportSection />
       <Footer />
     </div>
   );

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
 import Link from "next/link";
 import { Footer } from "@/components/landing/Footer";
+import { SupportSection } from "@/components/landing/SupportSection";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -19,9 +20,9 @@ export default function DashboardPage() {
         </Link>
 
         <nav className="hidden items-center gap-8 md:flex">
-          <a href="/#example" className="text-sm text-muted-foreground transition hover:text-foreground">Example</a>
-          <a href="/#use-cases" className="text-sm text-muted-foreground transition hover:text-foreground">Use cases</a>
-          <a href="/#pricing" className="text-sm text-muted-foreground transition hover:text-foreground">Pricing</a>
+          <Link href="/#example" className="text-sm text-muted-foreground transition hover:text-foreground">Example</Link>
+          <Link href="/#use-cases" className="text-sm text-muted-foreground transition hover:text-foreground">Use cases</Link>
+          <Link href="/#pricing" className="text-sm text-muted-foreground transition hover:text-foreground">Pricing</Link>
           <Link href="/docs" className="text-sm text-muted-foreground transition hover:text-foreground">Docs</Link>
         </nav>
 
@@ -34,6 +35,7 @@ export default function DashboardPage() {
       <main className="container py-12 md:py-16">
         <DashboardClient />
       </main>
+      <SupportSection />
       <Footer />
     </div>
   );

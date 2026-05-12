@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Footer } from "@/components/landing/Footer";
+import { SupportSection } from "@/components/landing/SupportSection";
 import { Nav } from "@/components/landing/Nav";
 
 type SummaryItem = {
@@ -233,6 +234,7 @@ export default function TermsPage() {
         </section>
       </main>
 
+      <SupportSection />
       <Footer />
     </div>
   );

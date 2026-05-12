@@ -4,6 +4,7 @@ import { CodeBlock } from "@/components/CodeBlock";
 import { cn } from "@/lib/utils";
 import { DocsCodeExamples } from "./DocsCodeExamples";
 import { DocsPlayground } from "./DocsPlayground";
+import { SupportSection } from "./SupportSection";
 
 const sections = [
   { id: "quick-start", label: "Quick start" },
@@ -394,21 +395,27 @@ export function DocsPageClient() {
             </ul>
           </section>
 
-          <footer className="border-t border-border/40 pt-8 text-sm text-muted-foreground">
-            Need something else? Review our{" "}
-            <Link
-              href="/terms"
-              className="text-foreground underline-offset-4 hover:underline"
-            >
-              Terms and Conditions
-            </Link>{" "}
-            or email{" "}
-            <a
-              href="mailto:contact@extrapify.com"
-              className="text-foreground underline-offset-4 hover:underline"
-            >
-              contact@extrapify.com
-            </a>
+          <div className="pt-8">
+            <SupportSection compact />
+          </div>
+
+          <footer className="border-t border-border/40 pt-8">
+            <p className="mt-6 text-sm text-muted-foreground">
+              Need something else? Review our{" "}
+              <Link
+                href="/terms"
+                className="text-foreground underline-offset-4 hover:underline"
+              >
+                Terms and Conditions
+              </Link>{" "}
+              or email{" "}
+              <a
+                href="mailto:contact@extrapify.com"
+                className="text-foreground underline-offset-4 hover:underline"
+              >
+                contact@extrapify.com
+              </a>
+            </p>
           </footer>
         </main>
       </div>
