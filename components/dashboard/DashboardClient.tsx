@@ -223,6 +223,29 @@ export function DashboardClient() {
         </button>
       </div>
 
+      <section className="rounded-xl border border-primary/25 bg-gradient-card p-6 shadow-card">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div>
+            <div className="font-mono text-xs uppercase tracking-widest text-primary">
+              Upgrade
+            </div>
+            <h2 className="mt-2 text-2xl font-semibold tracking-tight">
+              Upgrade to a higher plan
+            </h2>
+            <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+              Need more credits or a lower per-call cost? Move up to a larger
+              credit pack from the pricing page.
+            </p>
+          </div>
+          <Link
+            href="/#pricing"
+            className="inline-flex h-11 shrink-0 items-center justify-center rounded-md bg-gradient-accent px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
+          >
+            View upgrade options
+          </Link>
+        </div>
+      </section>
+
       {/* API Key card */}
       <section className="rounded-xl border border-border/80 bg-card p-6 shadow-card">
         <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">

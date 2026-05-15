@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDodoClient } from '@/lib/dodo';
 import { fulfillApiPlanPurchase } from '@/lib/payment-fulfillment';
 import { findPricingTierByName } from '@/lib/pricing';
+import { supabase } from '@/lib/supabase';
 
 export async function POST(request: NextRequest) {
   const rawBody = await request.text();
@@ -16,7 +17,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    if (event.type !== 'payment.succeeded') {
+    if (event.type !== 'payment.succeeded' && event.type !== 'payment.failed') {
       return NextResponse.json({ received: true });
     }
 
@@ -37,7 +38,27 @@ export async function POST(request: NextRequest) {
     const tierKey = metadata.tier_key;
     const credits = Number.parseInt(metadata.credits ?? '0', 10);
 
-    if (!apiKeyId || !tierKey || !Number.isFinite(credits) || credits <= 0) {
+    if (!apiKeyId) {
+      return NextResponse.json({ received: true });
+    }
+
+    if (event.type === 'payment.failed') {
+      const { error: updateError } = await supabase
+        .from('api_keys')
+        .update({
+          tier: 'payment_failed',
+        })
+        .eq('id', apiKeyId)
+        .eq('requests_limit', 0);
+
+      if (updateError) {
+        console.error('DODO WEBHOOK FAILURE MARK ERROR:', updateError.message);
+      }
+
+      return NextResponse.json({ received: true });
+    }
+
+    if (!tierKey || !Number.isFinite(credits) || credits <= 0) {
       return NextResponse.json({ received: true });
     }
 

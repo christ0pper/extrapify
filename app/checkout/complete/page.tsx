@@ -28,6 +28,7 @@ type CompletePageProps = {
 };
 
 type ApiKeyStatusRow = {
+  tier: string | null;
   requests_limit: number | null;
 };
 
@@ -126,11 +127,18 @@ export default async function CheckoutCompletePage({
 
   const { data } = await supabase
     .from('api_keys')
-    .select('requests_limit')
+    .select('tier, requests_limit')
     .eq('id', state.apiKeyId)
     .maybeSingle();
 
   const keyStatus = data as ApiKeyStatusRow | null;
+  const hasFailedPayment = keyStatus?.tier === 'payment_failed';
+
+  if (hasFailedPayment) {
+    await clearCheckoutStateCookie();
+    redirect(`/checkout/cancel?kind=api_plan&tier=${state.tierKey}&reason=failed`);
+  }
+
   const isFulfilled = (keyStatus?.requests_limit ?? 0) > 0;
 
   return (
