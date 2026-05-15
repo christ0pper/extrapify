@@ -10,8 +10,6 @@ export type PricingTier = {
   featured?: boolean;
 };
 
-export const FREE_REQUEST_LIMIT = 100;
-
 export const pricingTiers: PricingTier[] = [
   {
     key: 'starter',

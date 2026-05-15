@@ -1,6 +1,5 @@
 import { supabase } from '@/lib/supabase';
 import {
-  FREE_REQUEST_LIMIT,
   findPricingTierByCredits,
   findPricingTierByName,
 } from '@/lib/pricing';
@@ -133,10 +132,14 @@ function inferTierLabel(row: ApiKeyRow) {
   const normalizedTier = row.tier?.trim();
 
   if (normalizedTier) {
+    if (normalizedTier.toLowerCase() === 'free') {
+      return 'Free (Legacy)';
+    }
+
     return formatTierLabel(normalizedTier);
   }
 
-  return (row.requests_limit ?? 0) > FREE_REQUEST_LIMIT ? 'Custom' : 'Free';
+  return (row.requests_limit ?? 0) > 0 ? 'Custom' : 'Unassigned';
 }
 
 function inferRevenueUsd(row: ApiKeyRow) {
@@ -151,7 +154,7 @@ function isPaidCustomer(row: ApiKeyRow) {
     return true;
   }
 
-  return (row.requests_limit ?? 0) > FREE_REQUEST_LIMIT;
+  return (row.requests_limit ?? 0) > 0;
 }
 
 async function getAuthUserCount() {

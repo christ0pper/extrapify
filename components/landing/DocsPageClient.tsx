@@ -15,13 +15,6 @@ const sections = [
   { id: "notes", label: "Notes & limits" },
 ];
 
-const createKey = `curl -X POST https://extrapify.com/api/v1/create-key`;
-
-const createKeyResp = `{
-  "api_key": "sk_live_a1b2c3d4e5f6g7h8i9j0",
-  "message": "Store this key securely. It will not be shown again."
-}`;
-
 const extractCurl = `curl -X POST https://extrapify.com/api/v1/extract \\
   -H "Content-Type: application/json" \\
   -H "x-api-key: sk_live_..." \\
@@ -181,20 +174,14 @@ export function DocsPageClient() {
                   1
                 </span>
                 <h3 className="text-base font-medium">
-                  Get an API key{" "}
-                  <span className="ml-2 font-mono text-xs text-muted-foreground">
-                    POST /api/v1/create-key
-                  </span>
+                  Purchase credits and receive an API key
                 </h3>
               </div>
-              <div className="grid gap-4 md:grid-cols-2">
-                <CodeBlock code={createKey} lang="bash" filename="request.sh" />
-                <CodeBlock
-                  code={createKeyResp}
-                  lang="json"
-                  filename="response.json"
-                />
-              </div>
+              <p className="rounded-xl border border-border/60 bg-gradient-card p-5 text-sm text-muted-foreground shadow-card">
+                Buy a credit pack from the pricing page. After successful payment,
+                Extrapify shows your API key once and attaches the purchased
+                credits to it.
+              </p>
             </div>
 
             <div className="space-y-4 pt-4">

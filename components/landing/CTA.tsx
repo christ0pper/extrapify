@@ -11,7 +11,7 @@ export function CTA() {
             Start extracting structured data in <span className="text-gradient">minutes</span>
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-muted-foreground">
-            Free credits on signup. No credit card required to test the API.
+            Buy one-time credit packs and receive an API key as soon as payment clears.
           </p>
 
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -31,9 +31,9 @@ export function CTA() {
           </div>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 font-mono text-xs text-muted-foreground">
-            <span>· No credit card</span>
-            <span>· 10 free extractions</span>
-            <span>· Cancel anytime</span>
+            <span>One-time credits</span>
+            <span>Instant key delivery</span>
+            <span>No subscriptions</span>
           </div>
         </div>
       </div>
