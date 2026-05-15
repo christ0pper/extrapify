@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { CheckoutStatusRefresher } from '@/components/checkout/CheckoutStatusRefresher';
 import { readCheckoutStateCookie } from '@/lib/checkout-state';
 import { findPricingTierByName } from '@/lib/pricing';
 import { supabase } from '@/lib/supabase';
@@ -82,6 +83,7 @@ export default async function CheckoutCompletePage({
 
   return (
     <div className="min-h-screen bg-background text-foreground">
+      <CheckoutStatusRefresher enabled={!isFulfilled} />
       <main className="container flex min-h-screen items-center justify-center py-16">
         <div className="w-full max-w-2xl rounded-3xl border border-border/80 bg-card p-8 shadow-card">
           <p className="font-mono text-[11px] uppercase tracking-[0.32em] text-primary">
@@ -93,7 +95,7 @@ export default async function CheckoutCompletePage({
           <p className="mt-4 text-muted-foreground">
             {isFulfilled
               ? `${tier?.name ?? 'Plan'} credits are now attached to this key. Store it securely.`
-              : 'We are waiting for payment confirmation from Dodo Payments. Refresh this page in a few seconds.'}
+              : 'We are waiting for payment confirmation from Dodo Payments. This page will update automatically.'}
           </p>
 
           <div className="mt-6 rounded-2xl border border-border/80 bg-secondary/25 p-5">

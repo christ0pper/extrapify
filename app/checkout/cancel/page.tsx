@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { clearCheckoutStateCookie } from '@/lib/checkout-state';
 
 export const metadata: Metadata = {
   title: 'Checkout Cancelled',
@@ -33,6 +34,8 @@ function getReasonMessage(reason: string | undefined) {
 export default async function CheckoutCancelPage({
   searchParams,
 }: CheckoutCancelPageProps) {
+  await clearCheckoutStateCookie();
+
   const query = await searchParams;
   const reason = firstValue(query.reason);
   const kind = firstValue(query.kind);
