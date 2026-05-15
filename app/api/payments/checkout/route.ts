@@ -108,15 +108,6 @@ export async function POST(request: NextRequest) {
       tier: null,
     });
 
-    const state: CheckoutCookieState = {
-      kind: 'api_plan',
-      apiKeyId,
-      rawKey,
-      tierKey: tier.key,
-    };
-
-    await setCheckoutStateCookie(state);
-
     const session = await dodo.checkoutSessions.create({
       product_cart: [{ product_id: productId, quantity: 1 }],
       allowed_payment_method_types: ['credit', 'debit'],
@@ -135,6 +126,16 @@ export async function POST(request: NextRequest) {
         `/checkout/cancel?kind=api_plan&tier=${tier.key}`
       ),
     });
+
+    const state: CheckoutCookieState = {
+      kind: 'api_plan',
+      apiKeyId,
+      rawKey,
+      tierKey: tier.key,
+      checkoutSessionId: session.session_id,
+    };
+
+    await setCheckoutStateCookie(state);
 
     return NextResponse.redirect(
       session.checkout_url ??

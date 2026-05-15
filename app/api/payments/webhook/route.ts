@@ -1,12 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDodoClient } from '@/lib/dodo';
+import { fulfillApiPlanPurchase } from '@/lib/payment-fulfillment';
 import { findPricingTierByName } from '@/lib/pricing';
-import { supabase } from '@/lib/supabase';
-
-type ApiKeyRow = {
-  id: string;
-  requests_limit: number | null;
-};
 
 export async function POST(request: NextRequest) {
   const rawBody = await request.text();
@@ -52,32 +47,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true });
     }
 
-    const { data, error } = await supabase
-      .from('api_keys')
-      .select('id, requests_limit')
-      .eq('id', apiKeyId)
-      .maybeSingle();
-
-    if (error || !data) {
-      return NextResponse.json({ received: true });
-    }
-
-    const keyRow = data as ApiKeyRow;
-    const currentLimit = keyRow.requests_limit ?? 0;
-
-    if (currentLimit < credits) {
-      const { error: updateError } = await supabase
-        .from('api_keys')
-        .update({
-          requests_limit: credits,
-          tier: tier.key,
-        })
-        .eq('id', apiKeyId);
-
-      if (updateError) {
-        console.error('DODO WEBHOOK UPDATE ERROR:', updateError.message);
-      }
-    }
+    await fulfillApiPlanPurchase(apiKeyId, tier.key, credits);
 
     return NextResponse.json({ received: true });
   } catch (error: unknown) {

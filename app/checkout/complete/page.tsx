@@ -1,7 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { CheckoutStatusRefresher } from '@/components/checkout/CheckoutStatusRefresher';
 import { readCheckoutStateCookie } from '@/lib/checkout-state';
+import { clearCheckoutStateCookie } from '@/lib/checkout-state';
+import { getDodoClient } from '@/lib/dodo';
+import { fulfillApiPlanPurchase } from '@/lib/payment-fulfillment';
 import { findPricingTierByName } from '@/lib/pricing';
 import { supabase } from '@/lib/supabase';
 
@@ -13,6 +17,7 @@ export const metadata: Metadata = {
 type CompletePageProps = {
   searchParams: Promise<{
     kind?: string | string[];
+    status?: string | string[];
     tier?: string | string[];
   }>;
 };
@@ -26,6 +31,7 @@ export default async function CheckoutCompletePage({
 }: CompletePageProps) {
   const query = await searchParams;
   const kind = Array.isArray(query.kind) ? query.kind[0] : query.kind;
+  const status = Array.isArray(query.status) ? query.status[0] : query.status;
   const state = await readCheckoutStateCookie();
 
   if (kind === 'tip') {
@@ -72,6 +78,44 @@ export default async function CheckoutCompletePage({
   }
 
   const tier = findPricingTierByName(state.tierKey);
+  const isFailedStatus =
+    status === 'failed' ||
+    status === 'cancelled' ||
+    status === 'requires_payment_method' ||
+    status === 'requires_merchant_action';
+
+  if (isFailedStatus) {
+    await clearCheckoutStateCookie();
+    redirect(`/checkout/cancel?kind=api_plan&tier=${state.tierKey}&reason=${status}`);
+  }
+
+  if (state.checkoutSessionId) {
+    try {
+      const dodo = getDodoClient();
+      const session = await dodo.checkoutSessions.retrieve(state.checkoutSessionId);
+
+      if (session.payment_status === 'succeeded' && tier) {
+        await fulfillApiPlanPurchase(state.apiKeyId, tier.key, tier.credits);
+      }
+
+      if (
+        session.payment_status === 'failed' ||
+        session.payment_status === 'cancelled' ||
+        session.payment_status === 'requires_payment_method' ||
+        session.payment_status === 'requires_merchant_action'
+      ) {
+        await clearCheckoutStateCookie();
+        redirect(
+          `/checkout/cancel?kind=api_plan&tier=${state.tierKey}&reason=${session.payment_status}`
+        );
+      }
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'Unable to verify checkout session';
+      console.error('DODO CHECKOUT VERIFY ERROR:', message);
+    }
+  }
+
   const { data } = await supabase
     .from('api_keys')
     .select('requests_limit')
