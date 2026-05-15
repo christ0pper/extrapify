@@ -21,11 +21,20 @@ function firstValue(value: string | string[] | undefined) {
 
 function getReasonMessage(reason: string | undefined) {
   if (!reason) {
-    return 'You can head back and try again whenever you are ready.';
+    return 'Your payment did not complete. You can head back and try again whenever you are ready.';
   }
 
   if (reason === 'missing-checkout-url') {
     return 'The payment provider did not return a checkout URL. Please try again in a moment.';
+  }
+
+  if (
+    reason === 'failed' ||
+    reason === 'cancelled' ||
+    reason === 'requires_payment_method' ||
+    reason === 'requires_merchant_action'
+  ) {
+    return 'The payment was not completed, so no API key was issued. Please try again with a valid payment method.';
   }
 
   return `Checkout could not be started: ${reason}`;
@@ -46,10 +55,10 @@ export default async function CheckoutCancelPage({
       <main className="container flex min-h-screen items-center justify-center py-16">
         <div className="max-w-xl rounded-3xl border border-border/80 bg-card p-8 text-center shadow-card">
           <p className="font-mono text-[11px] uppercase tracking-[0.32em] text-primary">
-            Checkout cancelled
+            Payment failed
           </p>
           <h1 className="mt-4 text-3xl font-semibold tracking-tight">
-            No payment was completed.
+            No API key was generated.
           </h1>
           <p className="mt-4 text-muted-foreground">
             {getReasonMessage(reason)}

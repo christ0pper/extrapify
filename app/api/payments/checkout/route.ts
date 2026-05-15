@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createApiKeyRecord } from '@/lib/api-key-factory';
 import {
+  serializeCheckoutState,
   setCheckoutStateCookie,
   type CheckoutCookieState,
 } from '@/lib/checkout-state';
@@ -107,6 +108,15 @@ export async function POST(request: NextRequest) {
       tier: null,
     });
 
+    const pendingState: CheckoutCookieState = {
+      kind: 'api_plan',
+      apiKeyId,
+      rawKey,
+      tierKey: tier.key,
+      checkoutSessionId: '',
+    };
+    const stateToken = encodeURIComponent(serializeCheckoutState(pendingState));
+
     const session = await dodo.checkoutSessions.create({
       product_cart: [{ product_id: productId, quantity: 1 }],
       metadata: {
@@ -117,11 +127,11 @@ export async function POST(request: NextRequest) {
       },
       return_url: absoluteUrl(
         request,
-        `/checkout/complete?kind=api_plan&tier=${tier.key}`
+        `/checkout/complete?kind=api_plan&tier=${tier.key}&state=${stateToken}`
       ),
       cancel_url: absoluteUrl(
         request,
-        `/checkout/cancel?kind=api_plan&tier=${tier.key}`
+        `/checkout/cancel?kind=api_plan&tier=${tier.key}&state=${stateToken}`
       ),
     });
 

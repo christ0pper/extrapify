@@ -104,3 +104,26 @@ export async function readCheckoutStateCookie() {
     return null;
   }
 }
+
+export function serializeCheckoutState(state: CheckoutCookieState) {
+  return encrypt(JSON.stringify(state));
+}
+
+export function parseCheckoutState(value: string | null | undefined) {
+  if (!value) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(decrypt(value)) as CheckoutCookieState;
+    const tier = findPricingTierByName(parsed.tierKey);
+
+    if (!tier) {
+      return null;
+    }
+
+    return parsed;
+  } catch {
+    return null;
+  }
+}

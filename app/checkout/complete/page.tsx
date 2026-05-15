@@ -1,9 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { CheckoutKeyCard } from '@/components/checkout/CheckoutKeyCard';
 import { CheckoutStatusRefresher } from '@/components/checkout/CheckoutStatusRefresher';
-import { readCheckoutStateCookie } from '@/lib/checkout-state';
-import { clearCheckoutStateCookie } from '@/lib/checkout-state';
+import {
+  clearCheckoutStateCookie,
+  parseCheckoutState,
+  readCheckoutStateCookie,
+} from '@/lib/checkout-state';
 import { getDodoClient } from '@/lib/dodo';
 import { fulfillApiPlanPurchase } from '@/lib/payment-fulfillment';
 import { findPricingTierByName } from '@/lib/pricing';
@@ -17,6 +21,7 @@ export const metadata: Metadata = {
 type CompletePageProps = {
   searchParams: Promise<{
     kind?: string | string[];
+    state?: string | string[];
     status?: string | string[];
     tier?: string | string[];
   }>;
@@ -31,8 +36,11 @@ export default async function CheckoutCompletePage({
 }: CompletePageProps) {
   const query = await searchParams;
   const kind = Array.isArray(query.kind) ? query.kind[0] : query.kind;
+  const stateParam = Array.isArray(query.state) ? query.state[0] : query.state;
   const status = Array.isArray(query.status) ? query.status[0] : query.status;
-  const state = await readCheckoutStateCookie();
+  const cookieState = await readCheckoutStateCookie();
+  const fallbackState = parseCheckoutState(stateParam);
+  const state = cookieState ?? fallbackState;
 
   if (kind === 'tip') {
     return (
@@ -149,12 +157,16 @@ export default async function CheckoutCompletePage({
             </div>
           </div>
 
-          <div className="mt-4 rounded-2xl border border-border/80 bg-secondary/25 p-5">
-            <div className="text-sm text-muted-foreground">API key</div>
-            <code className="mt-3 block break-all rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground">
-              {isFulfilled ? state.rawKey : 'Waiting for payment confirmation...'}
-            </code>
-          </div>
+          {isFulfilled ? (
+            <CheckoutKeyCard apiKey={state.rawKey} />
+          ) : (
+            <div className="mt-4 rounded-2xl border border-border/80 bg-secondary/25 p-5">
+              <div className="text-sm text-muted-foreground">API key</div>
+              <code className="mt-3 block break-all rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground">
+                Waiting for payment confirmation...
+              </code>
+            </div>
+          )}
 
           <div className="mt-6 flex flex-wrap gap-3">
             <Link

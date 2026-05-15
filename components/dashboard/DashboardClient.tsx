@@ -283,7 +283,7 @@ export function DashboardClient() {
             href="/#pricing"
             className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-md bg-foreground text-sm font-medium text-background transition hover:bg-foreground/90"
           >
-            Buy more credits
+            Upgrade your plan
           </Link>
         </section>
 
@@ -319,6 +319,12 @@ export function DashboardClient() {
               </dd>
             </div>
           </dl>
+          <Link
+            href="/#pricing"
+            className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-md border border-border bg-secondary/40 text-sm font-medium text-foreground transition hover:border-primary/40 hover:bg-secondary"
+          >
+            Upgrade to a higher plan
+          </Link>
         </section>
       </div>
 
