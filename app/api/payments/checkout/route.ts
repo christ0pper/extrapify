@@ -68,7 +68,6 @@ export async function POST(request: NextRequest) {
 
       const session = await dodo.checkoutSessions.create({
         product_cart: [{ product_id: tipProductId, quantity: 1 }],
-        allowed_payment_method_types: ['credit', 'debit'],
         metadata: {
           purchase_kind: 'tip',
         },
@@ -110,7 +109,6 @@ export async function POST(request: NextRequest) {
 
     const session = await dodo.checkoutSessions.create({
       product_cart: [{ product_id: productId, quantity: 1 }],
-      allowed_payment_method_types: ['credit', 'debit'],
       metadata: {
         purchase_kind: 'api_plan',
         api_key_id: apiKeyId,
