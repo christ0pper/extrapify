@@ -25,7 +25,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true });
     }
 
-    const metadata = event.data.metadata ?? {};
+    const eventData = event.data as {
+      metadata?: Record<string, string | undefined> | null;
+      object?: {
+        metadata?: Record<string, string | undefined> | null;
+      } | null;
+    };
+    const metadata = eventData.object?.metadata ?? eventData.metadata ?? {};
     const purchaseKind = metadata.purchase_kind;
 
     if (purchaseKind !== 'api_plan') {
@@ -60,13 +66,17 @@ export async function POST(request: NextRequest) {
     const currentLimit = keyRow.requests_limit ?? 0;
 
     if (currentLimit < credits) {
-      await supabase
+      const { error: updateError } = await supabase
         .from('api_keys')
         .update({
           requests_limit: credits,
           tier: tier.key,
         })
         .eq('id', apiKeyId);
+
+      if (updateError) {
+        console.error('DODO WEBHOOK UPDATE ERROR:', updateError.message);
+      }
     }
 
     return NextResponse.json({ received: true });

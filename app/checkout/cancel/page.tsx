@@ -6,7 +6,38 @@ export const metadata: Metadata = {
   description: 'Checkout was cancelled or not completed.',
 };
 
-export default function CheckoutCancelPage() {
+type CheckoutCancelPageProps = {
+  searchParams: Promise<{
+    kind?: string | string[];
+    reason?: string | string[];
+    tier?: string | string[];
+  }>;
+};
+
+function firstValue(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function getReasonMessage(reason: string | undefined) {
+  if (!reason) {
+    return 'You can head back and try again whenever you are ready.';
+  }
+
+  if (reason === 'missing-checkout-url') {
+    return 'The payment provider did not return a checkout URL. Please try again in a moment.';
+  }
+
+  return `Checkout could not be started: ${reason}`;
+}
+
+export default async function CheckoutCancelPage({
+  searchParams,
+}: CheckoutCancelPageProps) {
+  const query = await searchParams;
+  const reason = firstValue(query.reason);
+  const kind = firstValue(query.kind);
+  const backHref = kind === 'tip' ? '/' : '/#pricing';
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <main className="container flex min-h-screen items-center justify-center py-16">
@@ -18,13 +49,13 @@ export default function CheckoutCancelPage() {
             No payment was completed.
           </h1>
           <p className="mt-4 text-muted-foreground">
-            You can head back and try again whenever you are ready.
+            {getReasonMessage(reason)}
           </p>
           <Link
-            href="/#pricing"
+            href={backHref}
             className="mt-6 inline-flex h-11 items-center justify-center rounded-xl bg-gradient-accent px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
           >
-            Back to pricing
+            {kind === 'tip' ? 'Back to home' : 'Back to pricing'}
           </Link>
         </div>
       </main>

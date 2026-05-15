@@ -25,7 +25,28 @@ function absoluteUrl(request: NextRequest, path: string) {
   return new URL(path, request.url).toString();
 }
 
+function cancelUrlWithReason(
+  request: NextRequest,
+  kind: 'api_plan' | 'tip',
+  reason: string,
+  tierKey?: PricingTierKey
+) {
+  const params = new URLSearchParams({
+    kind,
+    reason,
+  });
+
+  if (tierKey) {
+    params.set('tier', tierKey);
+  }
+
+  return absoluteUrl(request, `/checkout/cancel?${params.toString()}`);
+}
+
 export async function POST(request: NextRequest) {
+  let submittedKind: 'api_plan' | 'tip' = 'api_plan';
+  let submittedTier: PricingTierKey | undefined;
+
   try {
     const formData = await request.formData();
     const purchaseKind = formData.get('purchaseKind');
@@ -33,6 +54,8 @@ export async function POST(request: NextRequest) {
     if (purchaseKind !== 'api_plan' && purchaseKind !== 'tip') {
       return NextResponse.json({ error: 'Invalid purchase kind' }, { status: 400 });
     }
+
+    submittedKind = purchaseKind;
 
     const dodo = getDodoClient();
 
@@ -53,7 +76,11 @@ export async function POST(request: NextRequest) {
         cancel_url: absoluteUrl(request, '/checkout/cancel?kind=tip'),
       });
 
-      return NextResponse.redirect(session.checkout_url ?? absoluteUrl(request, '/checkout/cancel?reason=missing-checkout-url'), 303);
+      return NextResponse.redirect(
+        session.checkout_url ??
+          cancelUrlWithReason(request, 'tip', 'missing-checkout-url'),
+        303
+      );
     }
 
     const tierValue = formData.get('tierKey');
@@ -67,6 +94,8 @@ export async function POST(request: NextRequest) {
     if (!tier) {
       return NextResponse.json({ error: 'Unknown tier' }, { status: 400 });
     }
+
+    submittedTier = tier.key;
 
     const productId = getProductIdForTier(tier.key);
 
@@ -109,7 +138,12 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.redirect(
       session.checkout_url ??
-        absoluteUrl(request, '/checkout/cancel?reason=missing-checkout-url'),
+        cancelUrlWithReason(
+          request,
+          'api_plan',
+          'missing-checkout-url',
+          tier.key
+        ),
       303
     );
   } catch (error: unknown) {
@@ -118,6 +152,9 @@ export async function POST(request: NextRequest) {
 
     console.error('DODO CHECKOUT ERROR:', message);
 
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.redirect(
+      cancelUrlWithReason(request, submittedKind, message, submittedTier),
+      303
+    );
   }
 }
