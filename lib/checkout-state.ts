@@ -7,11 +7,13 @@ const CHECKOUT_COOKIE_MAX_AGE = 60 * 30;
 
 export type CheckoutCookieState = {
   kind: 'api_plan';
-  apiKeyId: string;
+  apiKeyId: string | null;
   rawKey: string;
+  keyHash: string | null;
   tierKey: PricingTierKey;
   baseRequestsLimit: number;
   checkoutSessionId: string;
+  source: 'landing' | 'dashboard';
 };
 
 function getSecretKey() {
@@ -82,6 +84,14 @@ export async function clearCheckoutStateCookie() {
     ...getCookieOptions(),
     maxAge: 0,
   });
+}
+
+export function buildCheckoutCleanupPath(redirectTo: string) {
+  const params = new URLSearchParams({
+    to: redirectTo.startsWith('/') ? redirectTo : '/',
+  });
+
+  return `/checkout/cleanup?${params.toString()}`;
 }
 
 export async function readCheckoutStateCookie() {

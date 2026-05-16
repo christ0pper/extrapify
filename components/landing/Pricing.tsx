@@ -1,12 +1,9 @@
- "use client";
+"use client";
 
-import { useState } from "react";
 import { Check } from "lucide-react";
 import { pricingTiers } from "@/lib/pricing";
 
 export function Pricing() {
-  const [existingApiKey, setExistingApiKey] = useState("");
-
   return (
     <section id="pricing" className="container py-24 md:py-32">
       <div className="mx-auto max-w-2xl text-center">
@@ -17,27 +14,6 @@ export function Pricing() {
         <p className="mt-4 text-muted-foreground">
           Buy credits as you need them. They never expire. One credit = one successful extraction.
         </p>
-        <div className="mt-8 rounded-2xl border border-border/80 bg-card p-5 text-left shadow-card">
-          <label
-            htmlFor="existing-api-key"
-            className="font-mono text-xs uppercase tracking-widest text-muted-foreground"
-          >
-            Already have an API key?
-          </label>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Add it here if you want this purchase to top up your existing credits instead of creating a new key.
-          </p>
-          <input
-            id="existing-api-key"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={existingApiKey}
-            onChange={(event) => setExistingApiKey(event.target.value)}
-            placeholder="Optional: paste your existing API key"
-            className="mt-4 h-11 w-full rounded-xl border border-border/90 bg-secondary/20 px-4 font-mono text-sm text-foreground outline-none transition placeholder:text-muted-foreground/70 focus:border-primary/50"
-          />
-        </div>
       </div>
 
       <div className="mx-auto mt-14 grid max-w-5xl gap-4 lg:grid-cols-3">
@@ -78,7 +54,6 @@ export function Pricing() {
             >
               <input type="hidden" name="purchaseKind" value="api_plan" />
               <input type="hidden" name="tierKey" value={tier.key} />
-              <input type="hidden" name="existingApiKey" value={existingApiKey} />
               <button type="submit" className="h-full w-full">
                 Buy credits
               </button>

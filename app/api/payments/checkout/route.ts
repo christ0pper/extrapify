@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createApiKeyRecord } from '@/lib/api-key-factory';
+import { createApiKeyMaterial } from '@/lib/api-key-factory';
 import { findApiKeyByRawKey, normalizeApiKey } from '@/lib/api-keys';
 import {
   serializeCheckoutState,
@@ -7,6 +7,7 @@ import {
   type CheckoutCookieState,
 } from '@/lib/checkout-state';
 import { getDodoClient } from '@/lib/dodo';
+import { createPurchaseHistoryEntry } from '@/lib/purchase-history';
 import { findPricingTierByName, type PricingTierKey } from '@/lib/pricing';
 
 function getProductIdForTier(tierKey: PricingTierKey) {
@@ -31,7 +32,9 @@ function cancelUrlWithReason(
   request: NextRequest,
   kind: 'api_plan' | 'tip',
   reason: string,
-  tierKey?: PricingTierKey
+  tierKey?: PricingTierKey,
+  source?: 'landing' | 'dashboard',
+  stateToken?: string
 ) {
   const params = new URLSearchParams({
     kind,
@@ -42,12 +45,22 @@ function cancelUrlWithReason(
     params.set('tier', tierKey);
   }
 
+  if (source) {
+    params.set('source', source);
+  }
+
+  if (stateToken) {
+    params.set('state', stateToken);
+  }
+
   return absoluteUrl(request, `/checkout/cancel?${params.toString()}`);
 }
 
 export async function POST(request: NextRequest) {
   let submittedKind: 'api_plan' | 'tip' = 'api_plan';
   let submittedTier: PricingTierKey | undefined;
+  let submittedSource: 'landing' | 'dashboard' | undefined;
+  let submittedStateToken: string | undefined;
 
   try {
     const formData = await request.formData();
@@ -85,6 +98,10 @@ export async function POST(request: NextRequest) {
     }
 
     const tierValue = formData.get('tierKey');
+    const sourceValue = formData.get('checkoutSource');
+    const checkoutSource =
+      sourceValue === 'dashboard' ? 'dashboard' : 'landing';
+    submittedSource = checkoutSource;
 
     if (typeof tierValue !== 'string') {
       return NextResponse.json({ error: 'Missing tier' }, { status: 400 });
@@ -105,15 +122,18 @@ export async function POST(request: NextRequest) {
     }
 
     const existingApiKeyInput = normalizeApiKey(formData.get('existingApiKey'));
-    let apiKeyId: string;
+    let apiKeyId: string | null = null;
     let rawKey: string;
+    let keyHash: string | null = null;
     let baseRequestsLimit = 0;
+    let userId: string | null = null;
 
     if (existingApiKeyInput) {
       const { data: existingKey, error: existingKeyError } = await findApiKeyByRawKey<{
         id: string;
         requests_limit: number | null;
-      }>(existingApiKeyInput, 'id, requests_limit');
+        user_id: string | null;
+      }>(existingApiKeyInput, 'id, requests_limit, user_id');
 
       if (existingKeyError || !existingKey) {
         throw new Error('Existing API key was not found');
@@ -122,34 +142,38 @@ export async function POST(request: NextRequest) {
       apiKeyId = existingKey.id;
       rawKey = existingApiKeyInput;
       baseRequestsLimit = existingKey.requests_limit ?? 0;
+      userId = existingKey.user_id ?? null;
+    } else if (checkoutSource === 'dashboard') {
+      throw new Error('Dashboard top-ups require an existing API key');
     } else {
-      const createdKey = await createApiKeyRecord({
-        requestsLimit: 0,
-        tier: null,
-      });
-
-      apiKeyId = createdKey.apiKeyId;
-      rawKey = createdKey.rawKey;
+      const pendingKey = createApiKeyMaterial();
+      rawKey = pendingKey.rawKey;
+      keyHash = pendingKey.keyHash;
     }
 
     const pendingState: CheckoutCookieState = {
       kind: 'api_plan',
       apiKeyId,
       rawKey,
+      keyHash,
       tierKey: tier.key,
       baseRequestsLimit,
       checkoutSessionId: '',
+      source: checkoutSource,
     };
     const stateToken = encodeURIComponent(serializeCheckoutState(pendingState));
+    submittedStateToken = stateToken;
 
     const session = await dodo.checkoutSessions.create({
       product_cart: [{ product_id: productId, quantity: 1 }],
       metadata: {
         purchase_kind: 'api_plan',
-        api_key_id: apiKeyId,
         tier_key: tier.key,
         credits: String(tier.credits),
         base_requests_limit: String(baseRequestsLimit),
+        source: checkoutSource,
+        ...(apiKeyId ? { api_key_id: apiKeyId } : {}),
+        ...(keyHash ? { key_hash: keyHash } : {}),
       },
       return_url: absoluteUrl(
         request,
@@ -165,12 +189,28 @@ export async function POST(request: NextRequest) {
       kind: 'api_plan',
       apiKeyId,
       rawKey,
+      keyHash,
       tierKey: tier.key,
       baseRequestsLimit,
       checkoutSessionId: session.session_id,
+      source: checkoutSource,
     };
 
     await setCheckoutStateCookie(state);
+    await createPurchaseHistoryEntry({
+      checkoutSessionId: session.session_id,
+      apiKeyId,
+      userId,
+      purchaseKind: 'api_plan',
+      source: checkoutSource,
+      tierKey: tier.key,
+      credits: tier.credits,
+      amountUsd: tier.priceUsd,
+      status: 'pending',
+      metadata: {
+        tier_name: tier.name,
+      },
+    });
 
     return NextResponse.redirect(
       session.checkout_url ??
@@ -178,7 +218,9 @@ export async function POST(request: NextRequest) {
           request,
           'api_plan',
           'missing-checkout-url',
-          tier.key
+          tier.key,
+          checkoutSource,
+          stateToken
         ),
       303
     );
@@ -189,7 +231,14 @@ export async function POST(request: NextRequest) {
     console.error('DODO CHECKOUT ERROR:', message);
 
     return NextResponse.redirect(
-      cancelUrlWithReason(request, submittedKind, message, submittedTier),
+      cancelUrlWithReason(
+        request,
+        submittedKind,
+        message,
+        submittedTier,
+        submittedSource,
+        submittedStateToken
+      ),
       303
     );
   }

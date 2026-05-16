@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Copy, RefreshCw, Loader2, ExternalLink } from "lucide-react";
+import { pricingTiers } from "@/lib/pricing";
 
 type Extraction = {
   id: string;
@@ -23,6 +24,11 @@ type DashboardData = {
   extractions: Extraction[];
 };
 
+type DashboardClientProps = {
+  initialApiKey?: string | null;
+  purchaseStatus?: "success" | "pending" | "cancelled" | null;
+};
+
 function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
@@ -33,9 +39,12 @@ function maskKey(key: string) {
   return `sk_live_••••••••••••${tail}`;
 }
 
-export function DashboardClient() {
-  const [keyInput, setKeyInput] = useState("");
-  const [apiKey, setApiKey] = useState<string | null>(null);
+export function DashboardClient({
+  initialApiKey = null,
+  purchaseStatus = null,
+}: DashboardClientProps) {
+  const [keyInput, setKeyInput] = useState(initialApiKey ?? "");
+  const [apiKey, setApiKey] = useState<string | null>(initialApiKey);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -75,23 +84,36 @@ export function DashboardClient() {
       setExtractions(dash.extractions);
 
       const successWithConf = dash.extractions.filter(
-        (e) => e.status === "success" && typeof e.confidence === "number"
+        (extraction) =>
+          extraction.status === "success" &&
+          typeof extraction.confidence === "number"
       );
+
       setAvgConfidence(
         successWithConf.length
-          ? successWithConf.reduce((a, e) => a + (e.confidence ?? 0), 0) /
-              successWithConf.length
+          ? successWithConf.reduce(
+              (total, extraction) => total + (extraction.confidence ?? 0),
+              0
+            ) / successWithConf.length
           : null
       );
-    } catch (error: unknown) {
-      setError(getErrorMessage(error, "Something went wrong"));
+    } catch (loadError: unknown) {
+      setError(getErrorMessage(loadError, "Something went wrong"));
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    if (!initialApiKey || data || loading) {
+      return;
+    }
+
+    void loadDashboard(initialApiKey);
+  }, [data, initialApiKey, loading]);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
     if (!keyInput.trim()) return;
     await loadDashboard(keyInput.trim());
   }
@@ -117,16 +139,14 @@ export function DashboardClient() {
       setKeyInput(json.api_key);
       await loadDashboard(json.api_key);
       setConfirmRegen(false);
-    } catch (error: unknown) {
-      setError(getErrorMessage(error, "Failed to regenerate"));
+    } catch (regenError: unknown) {
+      setError(getErrorMessage(regenError, "Failed to regenerate"));
     } finally {
       setRegenLoading(false);
     }
   }
 
-  // ---------- Lookup screen ----------
   if (!apiKey || !data) {
-    
     return (
       <div className="mx-auto max-w-xl">
         <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -153,12 +173,10 @@ export function DashboardClient() {
             spellCheck={false}
             placeholder="sk_live_..."
             value={keyInput}
-            onChange={(e) => setKeyInput(e.target.value)}
+            onChange={(event) => setKeyInput(event.target.value)}
             className="mt-2 w-full rounded-md border border-border bg-secondary/40 px-3 py-2 font-mono text-sm text-foreground outline-none transition placeholder:text-muted-foreground/60 focus:border-primary/50"
           />
-          {error && (
-            <p className="mt-3 text-sm text-destructive">{error}</p>
-          )}
+          {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
           <button
             type="submit"
             disabled={loading || !keyInput.trim()}
@@ -166,7 +184,7 @@ export function DashboardClient() {
           >
             {loading ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+                <Loader2 className="h-4 w-4 animate-spin" /> Loading...
               </>
             ) : (
               "View Dashboard"
@@ -174,8 +192,11 @@ export function DashboardClient() {
           </button>
           <p className="mt-4 text-center text-xs text-muted-foreground">
             Don't have a key?{" "}
-            <Link href="/#pricing" className="text-foreground underline-offset-4 hover:underline">
-              Get one →
+            <Link
+              href="/#pricing"
+              className="text-foreground underline-offset-4 hover:underline"
+            >
+              Get one -&gt;
             </Link>
           </p>
         </form>
@@ -183,7 +204,6 @@ export function DashboardClient() {
     );
   }
 
-  // ---------- Dashboard ----------
   const remaining = Math.max(0, data.requests_limit - data.requests_used);
   const usedPct =
     data.requests_limit > 0
@@ -192,6 +212,26 @@ export function DashboardClient() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      {purchaseStatus && (
+        <section
+          className={`rounded-xl border p-4 shadow-card ${
+            purchaseStatus === "success"
+              ? "border-primary/30 bg-primary/10"
+              : purchaseStatus === "pending"
+                ? "border-border/80 bg-card"
+                : "border-destructive/30 bg-destructive/10"
+          }`}
+        >
+          <p className="text-sm text-foreground">
+            {purchaseStatus === "success"
+              ? "Credits added successfully to your current API key."
+              : purchaseStatus === "pending"
+                ? "Your payment is processing. The new credits will appear here as soon as confirmation arrives."
+                : "The top-up was cancelled, so your credits were unchanged."}
+          </p>
+        </section>
+      )}
+
       <div className="flex items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -201,7 +241,8 @@ export function DashboardClient() {
             {data.tier ? (
               <>
                 Tier:{" "}
-                <span className="font-mono text-foreground">{data.tier}</span> ·{" "}
+                <span className="font-mono text-foreground">{data.tier}</span>{" "}
+                ·{" "}
               </>
             ) : null}
             Member since{" "}
@@ -223,30 +264,6 @@ export function DashboardClient() {
         </button>
       </div>
 
-      <section className="rounded-xl border border-primary/25 bg-gradient-card p-6 shadow-card">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <div className="font-mono text-xs uppercase tracking-widest text-primary">
-              Upgrade
-            </div>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight">
-              Upgrade to a higher plan
-            </h2>
-            <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-              Need more credits or a lower per-call cost? Move up to a larger
-              credit pack from the pricing page.
-            </p>
-          </div>
-          <Link
-            href="/#pricing"
-            className="inline-flex h-11 shrink-0 items-center justify-center rounded-md bg-gradient-accent px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
-          >
-            View upgrade options
-          </Link>
-        </div>
-      </section>
-
-      {/* API Key card */}
       <section className="rounded-xl border border-border/80 bg-card p-6 shadow-card">
         <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
           API Key
@@ -274,7 +291,6 @@ export function DashboardClient() {
         </div>
       </section>
 
-      {/* Credits + Usage grid */}
       <div className="grid gap-6 md:grid-cols-2">
         <section className="rounded-xl border border-border/80 bg-card p-6 shadow-card">
           <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
@@ -295,19 +311,9 @@ export function DashboardClient() {
             />
           </div>
           <div className="mt-2 flex items-center justify-between font-mono text-xs text-muted-foreground">
-            <span>
-              {data.requests_used.toLocaleString()} used
-            </span>
-            <span>
-              {data.requests_limit.toLocaleString()} total
-            </span>
+            <span>{data.requests_used.toLocaleString()} used</span>
+            <span>{data.requests_limit.toLocaleString()} total</span>
           </div>
-          <Link
-            href="/#pricing"
-            className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-md bg-foreground text-sm font-medium text-background transition hover:bg-foreground/90"
-          >
-            Upgrade your plan
-          </Link>
         </section>
 
         <section className="rounded-xl border border-border/80 bg-card p-6 shadow-card">
@@ -338,20 +344,13 @@ export function DashboardClient() {
               <dd className="font-mono text-sm text-foreground">
                 {avgConfidence !== null
                   ? `${(avgConfidence * 100).toFixed(0)}%`
-                  : "—"}
+                  : "-"}
               </dd>
             </div>
           </dl>
-          <Link
-            href="/#pricing"
-            className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-md border border-border bg-secondary/40 text-sm font-medium text-foreground transition hover:border-primary/40 hover:bg-secondary"
-          >
-            Upgrade to a higher plan
-          </Link>
         </section>
       </div>
 
-      {/* Recent extractions */}
       <section className="rounded-xl border border-border/80 bg-card shadow-card">
         <div className="flex items-center justify-between border-b border-border/60 p-6">
           <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
@@ -379,46 +378,49 @@ export function DashboardClient() {
                 </tr>
               </thead>
               <tbody>
-                {extractions.map((e) => (
+                {extractions.map((extraction) => (
                   <tr
-                    key={e.id}
+                    key={extraction.id}
                     className="border-b border-border/40 last:border-0 hover:bg-secondary/30"
                   >
                     <td className="max-w-[280px] truncate px-6 py-3">
                       <a
-                        href={e.url}
+                        href={extraction.url}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 text-foreground hover:underline"
                       >
-                        <span className="truncate">{e.url}</span>
+                        <span className="truncate">{extraction.url}</span>
                         <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
                       </a>
                     </td>
                     <td className="px-3 py-3">
                       <span
                         className={`inline-flex rounded-full px-2 py-0.5 font-mono text-[11px] ${
-                          e.status === "success"
+                          extraction.status === "success"
                             ? "border border-primary/30 bg-primary/10 text-primary"
                             : "border border-destructive/30 bg-destructive/10 text-destructive"
                         }`}
                       >
-                        {e.status}
+                        {extraction.status}
                       </span>
                     </td>
                     <td className="px-3 py-3 text-right font-mono text-muted-foreground">
-                      {e.tokens_used ?? "—"}
+                      {extraction.tokens_used ?? "-"}
                     </td>
                     <td className="px-3 py-3 text-right font-mono text-muted-foreground">
-                      {typeof e.confidence === "number"
-                        ? `${(e.confidence * 100).toFixed(0)}%`
-                        : "—"}
+                      {typeof extraction.confidence === "number"
+                        ? `${(extraction.confidence * 100).toFixed(0)}%`
+                        : "-"}
                     </td>
                     <td className="px-6 py-3 text-right font-mono text-muted-foreground">
-                      {new Date(e.created_at).toLocaleDateString(undefined, {
-                        month: "short",
-                        day: "numeric",
-                      })}
+                      {new Date(extraction.created_at).toLocaleDateString(
+                        undefined,
+                        {
+                          month: "short",
+                          day: "numeric",
+                        }
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -428,7 +430,77 @@ export function DashboardClient() {
         )}
       </section>
 
-      {/* Regenerate confirm modal */}
+      <section className="rounded-xl border border-primary/25 bg-gradient-card p-6 shadow-card">
+        <div className="max-w-2xl">
+          <div className="font-mono text-xs uppercase tracking-widest text-primary">
+            Add more credits
+          </div>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight">
+            Top up this API key
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Buy another credit pack and we&apos;ll automatically add it to the
+            API key currently loaded in your dashboard.
+          </p>
+        </div>
+
+        <div className="mt-6 grid gap-4 lg:grid-cols-3">
+          {pricingTiers.map((tier) => (
+            <div
+              key={tier.key}
+              className={`relative rounded-2xl border p-6 transition ${
+                tier.featured
+                  ? "border-primary/50 bg-background/70 shadow-glow"
+                  : "border-border/80 bg-background/55"
+              }`}
+            >
+              {tier.featured && (
+                <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-gradient-accent px-3 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-primary-foreground">
+                  Most popular
+                </div>
+              )}
+              <div className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+                {tier.name}
+              </div>
+              <div className="mt-4 flex items-baseline gap-1">
+                <span className="text-4xl font-semibold tracking-tight">
+                  ${tier.priceUsd}
+                </span>
+                <span className="text-sm text-muted-foreground">one-time</span>
+              </div>
+              <div className="mt-2 text-sm text-muted-foreground">
+                <span className="font-mono text-foreground">
+                  {tier.credits.toLocaleString()}
+                </span>{" "}
+                extractions -{" "}
+                <span className="font-mono">
+                  ${tier.perCallUsd.toFixed(3)}
+                </span>
+                /call
+              </div>
+
+              <form
+                action="/api/payments/checkout"
+                method="post"
+                className={`mt-6 inline-flex h-10 w-full items-center justify-center rounded-md text-sm font-medium transition ${
+                  tier.featured
+                    ? "bg-gradient-accent text-primary-foreground hover:opacity-90"
+                    : "border border-border bg-secondary/60 text-foreground hover:border-primary/40 hover:bg-secondary"
+                }`}
+              >
+                <input type="hidden" name="purchaseKind" value="api_plan" />
+                <input type="hidden" name="tierKey" value={tier.key} />
+                <input type="hidden" name="existingApiKey" value={apiKey} />
+                <input type="hidden" name="checkoutSource" value="dashboard" />
+                <button type="submit" className="h-full w-full">
+                  Add credits
+                </button>
+              </form>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {confirmRegen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
@@ -436,12 +508,12 @@ export function DashboardClient() {
         >
           <div
             className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-card"
-            onClick={(e) => e.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
           >
             <h2 className="text-lg font-semibold">Regenerate API key?</h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              Your current key will stop working immediately. Any apps or scripts
-              using it will need to be updated.
+              Your current key will stop working immediately. Any apps or
+              scripts using it will need to be updated.
             </p>
             <div className="mt-6 flex justify-end gap-2">
               <button

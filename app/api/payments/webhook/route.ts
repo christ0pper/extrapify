@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDodoClient } from '@/lib/dodo';
 import { fulfillApiPlanPurchase } from '@/lib/payment-fulfillment';
 import { findPricingTierByName } from '@/lib/pricing';
+import { updatePurchaseHistoryStatus } from '@/lib/purchase-history';
 import { supabase } from '@/lib/supabase';
 
 const FAILURE_EVENT_TO_TIER: Record<string, string> = {
@@ -34,16 +35,19 @@ export async function POST(request: NextRequest) {
       metadata?: Record<string, string | undefined> | null;
       object?: {
         metadata?: Record<string, string | undefined> | null;
+        checkout_session_id?: string | null;
       } | null;
     };
     const metadata = eventData.object?.metadata ?? eventData.metadata ?? {};
     const purchaseKind = metadata.purchase_kind;
+    const checkoutSessionId = eventData.object?.checkout_session_id ?? null;
 
     if (purchaseKind !== 'api_plan') {
       return NextResponse.json({ received: true });
     }
 
-    const apiKeyId = metadata.api_key_id;
+    const apiKeyId = metadata.api_key_id ?? null;
+    const keyHash = metadata.key_hash ?? null;
     const tierKey = metadata.tier_key;
     const credits = Number.parseInt(metadata.credits ?? '0', 10);
     const baseRequestsLimit = Number.parseInt(
@@ -51,23 +55,32 @@ export async function POST(request: NextRequest) {
       10
     );
 
-    if (!apiKeyId) {
+    if (!apiKeyId && !keyHash) {
       return NextResponse.json({ received: true });
     }
 
     const failureTier = FAILURE_EVENT_TO_TIER[event.type];
 
     if (failureTier) {
-      const { error: updateError } = await supabase
-        .from('api_keys')
-        .update({
-          tier: failureTier,
-        })
-        .eq('id', apiKeyId)
-        .eq('requests_limit', 0);
+      if (checkoutSessionId) {
+        await updatePurchaseHistoryStatus(
+          checkoutSessionId,
+          failureTier === 'payment_cancelled' ? 'cancelled' : 'failed'
+        );
+      }
 
-      if (updateError) {
-        console.error('DODO WEBHOOK FAILURE MARK ERROR:', updateError.message);
+      if (apiKeyId) {
+        const { error: updateError } = await supabase
+          .from('api_keys')
+          .update({
+            tier: failureTier,
+          })
+          .eq('id', apiKeyId)
+          .eq('requests_limit', 0);
+
+        if (updateError) {
+          console.error('DODO WEBHOOK FAILURE MARK ERROR:', updateError.message);
+        }
       }
 
       return NextResponse.json({ received: true });
@@ -87,7 +100,9 @@ export async function POST(request: NextRequest) {
       apiKeyId,
       tier.key,
       credits,
-      Number.isFinite(baseRequestsLimit) ? baseRequestsLimit : 0
+      Number.isFinite(baseRequestsLimit) ? baseRequestsLimit : 0,
+      checkoutSessionId,
+      keyHash
     );
 
     return NextResponse.json({ received: true });
