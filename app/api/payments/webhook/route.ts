@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
       tier.key,
       credits,
       Number.isFinite(baseRequestsLimit) ? baseRequestsLimit : 0,
-      checkoutSessionId,
+      checkoutSessionId ?? undefined,
       keyHash
     );
 
