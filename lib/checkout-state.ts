@@ -10,6 +10,7 @@ export type CheckoutCookieState = {
   apiKeyId: string;
   rawKey: string;
   tierKey: PricingTierKey;
+  baseRequestsLimit: number;
   checkoutSessionId: string;
 };
 

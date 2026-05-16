@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createApiKeyRecord } from '@/lib/api-key-factory';
+import { findApiKeyByRawKey, normalizeApiKey } from '@/lib/api-keys';
 import {
   serializeCheckoutState,
   setCheckoutStateCookie,
@@ -103,16 +104,40 @@ export async function POST(request: NextRequest) {
       throw new Error(`Missing Dodo product ID for ${tier.key}`);
     }
 
-    const { apiKeyId, rawKey } = await createApiKeyRecord({
-      requestsLimit: 0,
-      tier: null,
-    });
+    const existingApiKeyInput = normalizeApiKey(formData.get('existingApiKey'));
+    let apiKeyId: string;
+    let rawKey: string;
+    let baseRequestsLimit = 0;
+
+    if (existingApiKeyInput) {
+      const { data: existingKey, error: existingKeyError } = await findApiKeyByRawKey<{
+        id: string;
+        requests_limit: number | null;
+      }>(existingApiKeyInput, 'id, requests_limit');
+
+      if (existingKeyError || !existingKey) {
+        throw new Error('Existing API key was not found');
+      }
+
+      apiKeyId = existingKey.id;
+      rawKey = existingApiKeyInput;
+      baseRequestsLimit = existingKey.requests_limit ?? 0;
+    } else {
+      const createdKey = await createApiKeyRecord({
+        requestsLimit: 0,
+        tier: null,
+      });
+
+      apiKeyId = createdKey.apiKeyId;
+      rawKey = createdKey.rawKey;
+    }
 
     const pendingState: CheckoutCookieState = {
       kind: 'api_plan',
       apiKeyId,
       rawKey,
       tierKey: tier.key,
+      baseRequestsLimit,
       checkoutSessionId: '',
     };
     const stateToken = encodeURIComponent(serializeCheckoutState(pendingState));
@@ -124,6 +149,7 @@ export async function POST(request: NextRequest) {
         api_key_id: apiKeyId,
         tier_key: tier.key,
         credits: String(tier.credits),
+        base_requests_limit: String(baseRequestsLimit),
       },
       return_url: absoluteUrl(
         request,
@@ -140,6 +166,7 @@ export async function POST(request: NextRequest) {
       apiKeyId,
       rawKey,
       tierKey: tier.key,
+      baseRequestsLimit,
       checkoutSessionId: session.session_id,
     };
 

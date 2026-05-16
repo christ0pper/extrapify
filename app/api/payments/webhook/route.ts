@@ -4,6 +4,11 @@ import { fulfillApiPlanPurchase } from '@/lib/payment-fulfillment';
 import { findPricingTierByName } from '@/lib/pricing';
 import { supabase } from '@/lib/supabase';
 
+const FAILURE_EVENT_TO_TIER: Record<string, string> = {
+  'payment.failed': 'payment_failed',
+  'payment.cancelled': 'payment_cancelled',
+};
+
 export async function POST(request: NextRequest) {
   const rawBody = await request.text();
 
@@ -17,7 +22,11 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    if (event.type !== 'payment.succeeded' && event.type !== 'payment.failed') {
+    if (
+      event.type !== 'payment.succeeded' &&
+      event.type !== 'payment.failed' &&
+      event.type !== 'payment.cancelled'
+    ) {
       return NextResponse.json({ received: true });
     }
 
@@ -37,16 +46,22 @@ export async function POST(request: NextRequest) {
     const apiKeyId = metadata.api_key_id;
     const tierKey = metadata.tier_key;
     const credits = Number.parseInt(metadata.credits ?? '0', 10);
+    const baseRequestsLimit = Number.parseInt(
+      metadata.base_requests_limit ?? '0',
+      10
+    );
 
     if (!apiKeyId) {
       return NextResponse.json({ received: true });
     }
 
-    if (event.type === 'payment.failed') {
+    const failureTier = FAILURE_EVENT_TO_TIER[event.type];
+
+    if (failureTier) {
       const { error: updateError } = await supabase
         .from('api_keys')
         .update({
-          tier: 'payment_failed',
+          tier: failureTier,
         })
         .eq('id', apiKeyId)
         .eq('requests_limit', 0);
@@ -68,7 +83,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true });
     }
 
-    await fulfillApiPlanPurchase(apiKeyId, tier.key, credits);
+    await fulfillApiPlanPurchase(
+      apiKeyId,
+      tier.key,
+      credits,
+      Number.isFinite(baseRequestsLimit) ? baseRequestsLimit : 0
+    );
 
     return NextResponse.json({ received: true });
   } catch (error: unknown) {

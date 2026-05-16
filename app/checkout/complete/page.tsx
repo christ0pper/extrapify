@@ -32,6 +32,8 @@ type ApiKeyStatusRow = {
   requests_limit: number | null;
 };
 
+const WEBHOOK_FAILURE_TIERS = new Set(['payment_failed', 'payment_cancelled']);
+
 export default async function CheckoutCompletePage({
   searchParams,
 }: CompletePageProps) {
@@ -104,7 +106,12 @@ export default async function CheckoutCompletePage({
       const session = await dodo.checkoutSessions.retrieve(state.checkoutSessionId);
 
       if (session.payment_status === 'succeeded' && tier) {
-        await fulfillApiPlanPurchase(state.apiKeyId, tier.key, tier.credits);
+        await fulfillApiPlanPurchase(
+          state.apiKeyId,
+          tier.key,
+          tier.credits,
+          state.baseRequestsLimit
+        );
       }
 
       if (
@@ -132,11 +139,16 @@ export default async function CheckoutCompletePage({
     .maybeSingle();
 
   const keyStatus = data as ApiKeyStatusRow | null;
-  const hasFailedPayment = keyStatus?.tier === 'payment_failed';
+  const hasFailedPayment =
+    typeof keyStatus?.tier === 'string' && WEBHOOK_FAILURE_TIERS.has(keyStatus.tier);
 
   if (hasFailedPayment) {
     await clearCheckoutStateCookie();
-    redirect(`/checkout/cancel?kind=api_plan&tier=${state.tierKey}&reason=failed`);
+    redirect(
+      `/checkout/cancel?kind=api_plan&tier=${state.tierKey}&reason=${
+        keyStatus?.tier === 'payment_cancelled' ? 'cancelled' : 'failed'
+      }`
+    );
   }
 
   const isFulfilled = (keyStatus?.requests_limit ?? 0) > 0;

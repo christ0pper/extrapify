@@ -9,7 +9,8 @@ type ApiKeyRow = {
 export async function fulfillApiPlanPurchase(
   apiKeyId: string,
   tierKey: PricingTierKey,
-  credits: number
+  credits: number,
+  baseRequestsLimit = 0
 ) {
   if (!apiKeyId || !Number.isFinite(credits) || credits <= 0) {
     return false;
@@ -33,15 +34,16 @@ export async function fulfillApiPlanPurchase(
 
   const keyRow = data as ApiKeyRow;
   const currentLimit = keyRow.requests_limit ?? 0;
+  const nextLimit = Math.max(currentLimit, baseRequestsLimit + credits);
 
-  if (currentLimit >= credits) {
+  if (currentLimit >= nextLimit) {
     return true;
   }
 
   const { error: updateError } = await supabase
     .from('api_keys')
     .update({
-      requests_limit: credits,
+      requests_limit: nextLimit,
       tier: tier.key,
     })
     .eq('id', apiKeyId);
