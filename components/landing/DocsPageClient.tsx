@@ -88,7 +88,7 @@ const errors: { code: string; name: string; desc: string }[] = [
   {
     code: "429",
     name: "Too many requests",
-    desc: "You exceeded the per-minute rate limit.",
+    desc: "You exceeded the per-key rate limit.",
   },
   {
     code: "500",
@@ -377,7 +377,7 @@ export function DocsPageClient() {
               </li>
               <li className="flex gap-3">
                 <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" />
-                Default rate limit: 60 requests per minute per API key.
+                Default rate limit: 1 request per second per API key.
               </li>
             </ul>
           </section>

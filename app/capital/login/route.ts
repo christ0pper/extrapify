@@ -6,6 +6,8 @@ import {
   isCapitalAccessConfigured,
   isCapitalPasswordValid,
 } from '@/lib/capital-auth';
+import { getRequestId, logInfo, logWarn } from '@/lib/observability';
+import { claimRouteRateLimit } from '@/lib/request-rate-limit';
 
 function redirectToCapital(request: NextRequest, error?: string) {
   const url = new URL('/capital', request.url);
@@ -22,14 +24,29 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const requestId = getRequestId(request);
+
   if (!isCapitalAccessConfigured()) {
     return redirectToCapital(request, 'missing-config');
+  }
+
+  const rateLimit = await claimRouteRateLimit({
+    maxAttempts: 5,
+    request,
+    scope: 'capital-login',
+    windowSeconds: 900,
+  });
+
+  if (!rateLimit.allowed) {
+    logWarn('capital.login_rate_limited', { requestId });
+    return redirectToCapital(request, 'rate-limited');
   }
 
   const formData = await request.formData();
   const password = formData.get('password');
 
   if (!isCapitalPasswordValid(password)) {
+    logWarn('capital.login_failed', { requestId });
     return redirectToCapital(request, 'invalid-password');
   }
 
@@ -39,6 +56,7 @@ export async function POST(request: NextRequest) {
     getCapitalSessionValue(),
     getCapitalCookieOptions()
   );
+  logInfo('capital.login_succeeded', { requestId });
 
   return response;
 }

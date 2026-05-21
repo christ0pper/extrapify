@@ -1,25 +1,16 @@
 import DodoPayments from 'dodopayments';
+import { getPaymentsEnv } from '@/lib/env';
 
 function getEnvironment() {
-  const environment = process.env.DODO_PAYMENTS_ENVIRONMENT;
-
-  if (environment === 'test_mode' || environment === 'live_mode') {
-    return environment;
-  }
-
-  return 'test_mode';
+  return getPaymentsEnv().DODO_PAYMENTS_ENVIRONMENT;
 }
 
 export function getDodoClient() {
-  const bearerToken = process.env.DODO_PAYMENTS_API_KEY;
-
-  if (!bearerToken) {
-    throw new Error('DODO_PAYMENTS_API_KEY is missing');
-  }
+  const env = getPaymentsEnv();
 
   return new DodoPayments({
-    bearerToken,
+    bearerToken: env.DODO_PAYMENTS_API_KEY,
     environment: getEnvironment(),
-    webhookKey: process.env.DODO_PAYMENTS_WEBHOOK_KEY,
+    webhookKey: env.DODO_PAYMENTS_WEBHOOK_KEY,
   });
 }

@@ -1,0 +1,153 @@
+import { z } from 'zod';
+
+const publicEnvSchema = z.object({
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
+  NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
+});
+
+const supabaseServerEnvSchema = publicEnvSchema.extend({
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+});
+
+const anthropicEnvSchema = z.object({
+  ANTHROPIC_API_KEY: z.string().min(1),
+  ANTHROPIC_MODEL: z.string().min(1).default('claude-sonnet-4-20250514'),
+});
+
+const purchaseStateEnvSchema = z.object({
+  PURCHASE_STATE_SECRET: z.string().min(32),
+});
+
+const paymentsEnvSchema = z.object({
+  DODO_PAYMENTS_API_KEY: z.string().min(1),
+  DODO_PAYMENTS_WEBHOOK_KEY: z.string().min(1),
+  DODO_PAYMENTS_ENVIRONMENT: z.enum(['test_mode', 'live_mode']).default('test_mode'),
+  DODO_PRODUCT_STARTER_ID: z.string().min(1),
+  DODO_PRODUCT_BUILDER_ID: z.string().min(1),
+  DODO_PRODUCT_SCALE_ID: z.string().min(1),
+  DODO_PRODUCT_TIP_ID: z.string().min(1).optional(),
+});
+
+const capitalEnvSchema = z.object({
+  CAPITAL_ACCESS_PASSWORD: z.string().min(1).optional(),
+});
+
+type PublicEnv = z.infer<typeof publicEnvSchema>;
+type SupabaseServerEnv = z.infer<typeof supabaseServerEnvSchema>;
+type AnthropicEnv = z.infer<typeof anthropicEnvSchema>;
+type PurchaseStateEnv = z.infer<typeof purchaseStateEnvSchema>;
+type PaymentsEnv = z.infer<typeof paymentsEnvSchema>;
+type CapitalEnv = z.infer<typeof capitalEnvSchema>;
+
+let cachedPublicEnv: PublicEnv | null = null;
+let cachedSupabaseServerEnv: SupabaseServerEnv | null = null;
+let cachedAnthropicEnv: AnthropicEnv | null = null;
+let cachedPurchaseStateEnv: PurchaseStateEnv | null = null;
+let cachedPaymentsEnv: PaymentsEnv | null = null;
+let cachedCapitalEnv: CapitalEnv | null = null;
+
+function formatParseError(prefix: string, issues: z.ZodIssue[]) {
+  return `${prefix}: ${issues
+    .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+    .join('; ')}`;
+}
+
+export function getPublicEnv(): PublicEnv {
+  if (cachedPublicEnv) {
+    return cachedPublicEnv;
+  }
+
+  const parsed = publicEnvSchema.safeParse(process.env);
+
+  if (!parsed.success) {
+    throw new Error(formatParseError('Invalid public environment configuration', parsed.error.issues));
+  }
+
+  cachedPublicEnv = parsed.data;
+  return cachedPublicEnv;
+}
+
+export function getSupabaseServerEnv(): SupabaseServerEnv {
+  if (cachedSupabaseServerEnv) {
+    return cachedSupabaseServerEnv;
+  }
+
+  const parsed = supabaseServerEnvSchema.safeParse(process.env);
+
+  if (!parsed.success) {
+    throw new Error(
+      formatParseError('Invalid Supabase environment configuration', parsed.error.issues)
+    );
+  }
+
+  cachedSupabaseServerEnv = parsed.data;
+  return cachedSupabaseServerEnv;
+}
+
+export function getAnthropicEnv(): AnthropicEnv {
+  if (cachedAnthropicEnv) {
+    return cachedAnthropicEnv;
+  }
+
+  const parsed = anthropicEnvSchema.safeParse(process.env);
+
+  if (!parsed.success) {
+    throw new Error(
+      formatParseError('Invalid Anthropic environment configuration', parsed.error.issues)
+    );
+  }
+
+  cachedAnthropicEnv = parsed.data;
+  return cachedAnthropicEnv;
+}
+
+export function getPurchaseStateEnv(): PurchaseStateEnv {
+  if (cachedPurchaseStateEnv) {
+    return cachedPurchaseStateEnv;
+  }
+
+  const parsed = purchaseStateEnvSchema.safeParse(process.env);
+
+  if (!parsed.success) {
+    throw new Error(
+      formatParseError('Invalid checkout state environment configuration', parsed.error.issues)
+    );
+  }
+
+  cachedPurchaseStateEnv = parsed.data;
+  return cachedPurchaseStateEnv;
+}
+
+export function getPaymentsEnv(): PaymentsEnv {
+  if (cachedPaymentsEnv) {
+    return cachedPaymentsEnv;
+  }
+
+  const parsed = paymentsEnvSchema.safeParse(process.env);
+
+  if (!parsed.success) {
+    throw new Error(
+      formatParseError('Invalid payments environment configuration', parsed.error.issues)
+    );
+  }
+
+  cachedPaymentsEnv = parsed.data;
+  return cachedPaymentsEnv;
+}
+
+export function getCapitalEnv(): CapitalEnv {
+  if (cachedCapitalEnv) {
+    return cachedCapitalEnv;
+  }
+
+  const parsed = capitalEnvSchema.safeParse(process.env);
+
+  if (!parsed.success) {
+    throw new Error(
+      formatParseError('Invalid capital environment configuration', parsed.error.issues)
+    );
+  }
+
+  cachedCapitalEnv = parsed.data;
+  return cachedCapitalEnv;
+}

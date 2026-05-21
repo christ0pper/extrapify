@@ -5,10 +5,12 @@ import { CheckoutKeyCard } from '@/components/checkout/CheckoutKeyCard';
 import { CheckoutStatusRefresher } from '@/components/checkout/CheckoutStatusRefresher';
 import {
   buildCheckoutCleanupPath,
-  parseCheckoutState,
-  readCheckoutStateCookie,
-  serializeCheckoutState,
-} from '@/lib/checkout-state';
+  getCheckoutSessionRawKey,
+  getCheckoutSessionRecord,
+  markCheckoutSessionRevealed,
+  readCheckoutAccessCookie,
+  updateCheckoutSessionStatus,
+} from '@/lib/checkout-session';
 import { getDodoClient } from '@/lib/dodo';
 import { fulfillApiPlanPurchase } from '@/lib/payment-fulfillment';
 import { findPricingTierByName } from '@/lib/pricing';
@@ -22,15 +24,12 @@ export const metadata: Metadata = {
 type CompletePageProps = {
   searchParams: Promise<{
     kind?: string | string[];
-    state?: string | string[];
-    status?: string | string[];
-    tier?: string | string[];
   }>;
 };
 
 type ApiKeyStatusRow = {
-  tier: string | null;
   requests_limit: number | null;
+  tier: string | null;
 };
 
 const WEBHOOK_FAILURE_TIERS = new Set(['payment_failed', 'payment_cancelled']);
@@ -40,11 +39,7 @@ export default async function CheckoutCompletePage({
 }: CompletePageProps) {
   const query = await searchParams;
   const kind = Array.isArray(query.kind) ? query.kind[0] : query.kind;
-  const stateParam = Array.isArray(query.state) ? query.state[0] : query.state;
-  const status = Array.isArray(query.status) ? query.status[0] : query.status;
-  const cookieState = await readCheckoutStateCookie();
-  const fallbackState = parseCheckoutState(stateParam);
-  const state = cookieState ?? fallbackState;
+  const accessCookie = await readCheckoutAccessCookie();
 
   if (kind === 'tip') {
     return (
@@ -72,7 +67,27 @@ export default async function CheckoutCompletePage({
     );
   }
 
-  if (!state) {
+  if (!accessCookie) {
+    return (
+      <div className="min-h-screen bg-background text-foreground">
+        <main className="container flex min-h-screen items-center justify-center py-16">
+          <div className="max-w-xl rounded-3xl border border-border/80 bg-card p-8 text-center shadow-card">
+            <h1 className="text-3xl font-semibold tracking-tight">
+              Secure checkout session not found.
+            </h1>
+            <p className="mt-4 text-muted-foreground">
+              Re-open the checkout completion page in the original browser session to
+              finish delivery safely.
+            </p>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  const checkoutSession = await getCheckoutSessionRecord(accessCookie.sessionId);
+
+  if (!checkoutSession) {
     return (
       <div className="min-h-screen bg-background text-foreground">
         <main className="container flex min-h-screen items-center justify-center py-16">
@@ -89,69 +104,60 @@ export default async function CheckoutCompletePage({
     );
   }
 
-  const tier = findPricingTierByName(state.tierKey);
-  const isFailedStatus =
-    status === 'failed' ||
-    status === 'cancelled' ||
-    status === 'requires_payment_method' ||
-    status === 'requires_merchant_action';
+  const tier = findPricingTierByName(checkoutSession.tier_key);
 
-  if (isFailedStatus) {
-    redirect(
-      buildCheckoutCleanupPath(
-        `/checkout/cancel?kind=api_plan&tier=${state.tierKey}&reason=${status}&source=${state.source}&state=${encodeURIComponent(
-          serializeCheckoutState(state)
-        )}`
-      )
+  if (!tier) {
+    redirect(buildCheckoutCleanupPath('/checkout/cancel?kind=api_plan&reason=unknown-tier'));
+  }
+
+  try {
+    const dodo = getDodoClient();
+    const session = await dodo.checkoutSessions.retrieve(checkoutSession.checkout_session_id);
+    const paymentStatus = session.payment_status ?? 'processing';
+
+    if (
+      paymentStatus === 'failed' ||
+      paymentStatus === 'cancelled' ||
+      paymentStatus === 'requires_payment_method' ||
+      paymentStatus === 'requires_merchant_action'
+    ) {
+      await updateCheckoutSessionStatus(checkoutSession.checkout_session_id, paymentStatus);
+      redirect(
+        buildCheckoutCleanupPath(
+          `/checkout/cancel?kind=api_plan&tier=${checkoutSession.tier_key}&reason=${paymentStatus}&source=${checkoutSession.source}`
+        )
+      );
+    }
+
+    if (paymentStatus === 'succeeded') {
+      await updateCheckoutSessionStatus(checkoutSession.checkout_session_id, 'succeeded');
+      const fulfillment = await fulfillApiPlanPurchase(
+        checkoutSession.api_key_id,
+        tier.key,
+        tier.credits,
+        checkoutSession.base_requests_limit ?? 0,
+        checkoutSession.checkout_session_id,
+        checkoutSession.key_hash
+      );
+
+      if (fulfillment.apiKeyId && fulfillment.apiKeyId !== checkoutSession.api_key_id) {
+        checkoutSession.api_key_id = fulfillment.apiKeyId;
+      }
+    }
+  } catch (error: unknown) {
+    console.error(
+      'DODO CHECKOUT VERIFY ERROR:',
+      error instanceof Error ? error.message : 'Unknown error'
     );
   }
 
-  if (state.checkoutSessionId) {
-    try {
-      const dodo = getDodoClient();
-      const session = await dodo.checkoutSessions.retrieve(state.checkoutSessionId);
+  let resolvedApiKeyId = checkoutSession.api_key_id;
 
-      if (session.payment_status === 'succeeded' && tier) {
-        const fulfillment = await fulfillApiPlanPurchase(
-          state.apiKeyId,
-          tier.key,
-          tier.credits,
-          state.baseRequestsLimit,
-          state.checkoutSessionId,
-          state.keyHash
-        );
-
-        state.apiKeyId = fulfillment.apiKeyId;
-      }
-
-      if (
-        session.payment_status === 'failed' ||
-        session.payment_status === 'cancelled' ||
-        session.payment_status === 'requires_payment_method' ||
-        session.payment_status === 'requires_merchant_action'
-      ) {
-        redirect(
-          buildCheckoutCleanupPath(
-            `/checkout/cancel?kind=api_plan&tier=${state.tierKey}&reason=${session.payment_status}&source=${state.source}&state=${encodeURIComponent(
-              serializeCheckoutState(state)
-            )}`
-          )
-        );
-      }
-    } catch (error: unknown) {
-      const message =
-        error instanceof Error ? error.message : 'Unable to verify checkout session';
-      console.error('DODO CHECKOUT VERIFY ERROR:', message);
-    }
-  }
-
-  let resolvedApiKeyId = state.apiKeyId;
-
-  if (!resolvedApiKeyId && state.keyHash) {
+  if (!resolvedApiKeyId && checkoutSession.key_hash) {
     const { data: keyByHash } = await supabase
       .from('api_keys')
       .select('id')
-      .eq('key_hash', state.keyHash)
+      .eq('key_hash', checkoutSession.key_hash)
       .maybeSingle();
 
     resolvedApiKeyId = (keyByHash as { id: string } | null)?.id ?? null;
@@ -170,7 +176,8 @@ export default async function CheckoutCompletePage({
               Finalizing your purchase.
             </h1>
             <p className="mt-4 text-muted-foreground">
-              We are waiting for payment confirmation from Dodo Payments. This page will update automatically.
+              We are waiting for payment confirmation from Dodo Payments. This page
+              will update automatically.
             </p>
           </div>
         </main>
@@ -191,21 +198,23 @@ export default async function CheckoutCompletePage({
   if (hasFailedPayment) {
     redirect(
       buildCheckoutCleanupPath(
-        `/checkout/cancel?kind=api_plan&tier=${state.tierKey}&reason=${
+        `/checkout/cancel?kind=api_plan&tier=${checkoutSession.tier_key}&reason=${
           keyStatus?.tier === 'payment_cancelled' ? 'cancelled' : 'failed'
-        }&source=${state.source}&state=${encodeURIComponent(serializeCheckoutState(state))}`
+        }&source=${checkoutSession.source}`
       )
     );
   }
 
   const isFulfilled = (keyStatus?.requests_limit ?? 0) > 0;
-  const encodedState = encodeURIComponent(serializeCheckoutState(state));
+  const rawKey = getCheckoutSessionRawKey(checkoutSession, accessCookie);
 
-  if (state.source === 'dashboard') {
+  if (isFulfilled && rawKey) {
+    await markCheckoutSessionRevealed(checkoutSession.checkout_session_id);
+  }
+
+  if (checkoutSession.source === 'dashboard') {
     redirect(
-      buildCheckoutCleanupPath(
-        `/dashboard?purchase=${isFulfilled ? 'success' : 'pending'}&state=${encodedState}`
-      )
+      buildCheckoutCleanupPath(`/dashboard?purchase=${isFulfilled ? 'success' : 'pending'}`)
     );
   }
 
@@ -222,19 +231,27 @@ export default async function CheckoutCompletePage({
           </h1>
           <p className="mt-4 text-muted-foreground">
             {isFulfilled
-              ? `${tier?.name ?? 'Plan'} credits are now attached to this key. Store it securely.`
+              ? `${tier.name} credits are now attached to this key. Store it securely.`
               : 'We are waiting for payment confirmation from Dodo Payments. This page will update automatically.'}
           </p>
 
           <div className="mt-6 rounded-2xl border border-border/80 bg-secondary/25 p-5">
             <div className="text-sm text-muted-foreground">Plan</div>
-            <div className="mt-1 text-lg font-medium text-foreground">
-              {tier?.name ?? state.tierKey}
-            </div>
+            <div className="mt-1 text-lg font-medium text-foreground">{tier.name}</div>
           </div>
 
           {isFulfilled ? (
-            <CheckoutKeyCard apiKey={state.rawKey} />
+            rawKey ? (
+              <CheckoutKeyCard apiKey={rawKey} />
+            ) : (
+              <div className="mt-4 rounded-2xl border border-border/80 bg-secondary/25 p-5">
+                <div className="text-sm text-muted-foreground">API key</div>
+                <p className="mt-3 text-sm text-foreground">
+                  Payment was confirmed, but the secure delivery session is missing. Re-open
+                  this page in the original browser session to reveal the key.
+                </p>
+              </div>
+            )
           ) : (
             <div className="mt-4 rounded-2xl border border-border/80 bg-secondary/25 p-5">
               <div className="text-sm text-muted-foreground">API key</div>

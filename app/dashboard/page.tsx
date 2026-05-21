@@ -3,7 +3,6 @@ import { DashboardClient } from "@/components/dashboard/DashboardClient";
 import Link from "next/link";
 import { Footer } from "@/components/landing/Footer";
 import { SupportSection } from "@/components/landing/SupportSection";
-import { parseCheckoutState } from "@/lib/checkout-state";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -13,7 +12,6 @@ export const metadata: Metadata = {
 type DashboardPageProps = {
   searchParams: Promise<{
     purchase?: string | string[];
-    state?: string | string[];
   }>;
 };
 
@@ -24,10 +22,6 @@ function firstValue(value: string | string[] | undefined) {
 export default async function DashboardPage({ searchParams }: DashboardPageProps) {
   const query = await searchParams;
   const purchase = firstValue(query.purchase);
-  const stateParam = firstValue(query.state);
-  const checkoutState = parseCheckoutState(stateParam);
-  const initialApiKey =
-    checkoutState?.source === "dashboard" ? checkoutState.rawKey : null;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -53,7 +47,6 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     </header>
       <main className="container py-12 md:py-16">
         <DashboardClient
-          initialApiKey={initialApiKey}
           purchaseStatus={
             purchase === "success" || purchase === "pending" || purchase === "cancelled"
               ? purchase

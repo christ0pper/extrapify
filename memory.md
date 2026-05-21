@@ -1,269 +1,320 @@
-# memory.md - Structured Extraction API
+# memory.md - Extrapify Current State
 
-> This file is the single source of truth for this project.
-> Load it at the start of every Cursor session.
-
----
-
-## What We Are Building
-
-A single-purpose API that takes a URL and a JSON schema, fetches the page, and returns clean structured data.
-
-**Core value proposition:** Agents and developers stop wasting tokens cramming raw HTML into LLM prompts. They call one endpoint, define what they want, and get back validated JSON.
+> This file is the working memory for the project.
+> It should reflect the real codebase, not the original plan.
 
 ---
 
-## The Product
+## Product Snapshot
 
-**Name:** TBD (working title: ExtractAPI)
+**Name:** Extrapify
 
-**Single endpoint:**
-```
-POST /v1/extract
-```
+**What it does:**  
+Extrapify is a developer SaaS/API product that fetches webpage content, extracts readable text, sends a reduced version to an LLM, and returns structured JSON based on a user-provided schema.
 
-**Request:**
-```json
-{
-  "url": "https://example.com/product-page",
-  "schema": {
-    "title": "string",
-    "price": "number",
-    "in_stock": "boolean",
-    "published_date": "date"
-  }
-}
+**Primary API endpoint:**
+```http
+POST /api/v1/extract
 ```
 
-**Response:**
-```json
-{
-  "extracted": {
-    "title": "iPhone 15 Pro",
-    "price": 999,
-    "in_stock": true,
-    "published_date": "2024-09-22"
-  },
-  "confidence": 0.95,
-  "tokens_used": 2400
-}
-```
-
-**Auth:** `x-api-key` header on every request.
-
-**Error codes to implement:**
-- `401` - invalid or missing API key
-- `402` - credits exhausted
-- `422` - schema validation failed
-- `429` - rate limited
-- `500` - extraction failed (page unreachable or Gemini error)
+**Other product surfaces:**
+- landing page
+- docs page
+- dashboard
+- checkout and payment completion flow
+- internal capital metrics page
 
 ---
 
-## Tech Stack
+## Current Stack
 
-| Layer | Choice | Reason |
-|---|---|---|
-| Framework | Next.js 14 (App Router) | API routes + landing page in one repo |
-| Deployment | Vercel | Zero config, edge functions available |
-| Database | Supabase (Postgres) | API key storage, usage tracking |
-| AI Engine | Gemini | Current extraction model in use |
-| Payments | Stripe Checkout | Credit pack purchases |
-| HTML parsing | @mozilla/readability + custom tag stripper | Reduce token count before LLM call |
-| JS rendering | Puppeteer (fallback only) | Only invoke if plain fetch returns empty body |
-
----
-
-## Supabase Schema
-
-```sql
--- API Keys table
-create table api_keys (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid references auth.users(id),
-  key_hash text not null unique,
-  tier text default 'free',
-  requests_used integer default 0,
-  requests_limit integer default 50,
-  created_at timestamptz default now()
-);
-
--- Extractions log
-create table extractions (
-  id uuid primary key default gen_random_uuid(),
-  api_key_id uuid references api_keys(id),
-  url text not null,
-  schema jsonb not null,
-  result jsonb,
-  tokens_used integer,
-  cost_usd numeric(10, 6),
-  status text, -- 'success' | 'failed' | 'partial'
-  created_at timestamptz default now()
-);
-```
-
----
-
-## Core Extraction Logic (Pseudocode)
-
-```
-1. Validate API key -> check api_keys table -> reject if missing or over limit
-2. Fetch URL -> plain fetch() first
-   -> if body is empty or <500 chars -> fallback to Puppeteer
-3. Clean HTML -> strip scripts, styles, nav, footer -> run through @mozilla/readability
-4. Build Gemini prompt:
-   SYSTEM: "You are a structured data extractor. Return only valid JSON matching the schema. No explanation."
-   USER: "Schema: {schema}\n\nContent:\n{cleaned_text}"
-5. Call Gemini -> max output tokens: 1000
-6. Parse response -> validate all schema fields are present -> calculate confidence (filled fields / total fields)
-7. Log to extractions table (url, schema, result, tokens, cost)
-8. Increment api_keys.requests_used
-9. Return { extracted, confidence, tokens_used }
-```
-
----
-
-## Unit Economics
-
-| Item | Value |
+| Layer | Current choice |
 |---|---|
-| Avg tokens per extraction | ~2,000 in + ~500 out |
-| Cost per extraction | Track after Gemini usage stabilizes |
-| Charge per extraction | $0.02 |
-| Gross margin per call | Recalculate once Gemini model choice is finalized |
+| Framework | Next.js 16.2.4 App Router |
+| Styling | Tailwind CSS |
+| Database | Supabase Postgres |
+| LLM | Anthropic Claude |
+| Payments | Dodo Payments |
+| Deployment | Vercel |
+| Auth for API | `x-api-key` header |
+| Auth for dashboard | server-side dashboard session cookie |
 
 ---
 
-## Pricing (v1 - Credits Only, No Subscriptions)
+## Current Architecture
 
-| Pack | Credits | Price | Per Call |
-|---|---|---|---|
-| Starter | 500 | $10 | $0.02 |
-| Growth | 1,500 | $25 | $0.017 |
-| Scale | 6,000 | $80 | $0.013 |
+### Extraction flow
 
-Free tier: 50 calls on signup. No credit card required.
+1. Client sends `POST /api/v1/extract` with:
+   - `x-api-key`
+   - `url`
+   - `schema`
+   - optional mode
+2. API validates request shape with strict schema parsing in `lib/extract-schema.ts`
+3. API atomically reserves quota through Supabase RPC in `lib/api-key-consumption.ts`
+4. Remote URL is validated and fetched through SSRF-safe guards in `lib/http-safety.ts`
+5. HTML is reduced to readable text with `lib/extract.ts`
+6. Claude is called from `app/api/v1/extract/route.ts`
+7. Model output is validated against the requested schema
+8. Extraction result is logged to `public.extractions`
+9. Usage/refund events are written to `public.credit_ledger`
+10. API returns structured JSON plus confidence and token usage
 
----
+### Dashboard flow
 
-## File Structure
+1. User enters API key once on `/dashboard`
+2. `POST /api/v1/dashboard/session` validates the raw key
+3. Server creates a dashboard session in `public.dashboard_sessions`
+4. Browser receives encrypted HttpOnly cookie
+5. Subsequent dashboard reads use the server-side session, not the raw API key
 
-``` 
-/
-/app/
-  /api/
-    /v1/
-      /extract/
-        route.ts        <- core endpoint
-  page.tsx              <- landing page
-  /docs/
-    page.tsx            <- API documentation
-  /dashboard/
-    page.tsx            <- API key + usage (minimal)
-/lib/
-  supabase.ts           <- supabase client
-  validate-api-key.ts   <- middleware
-  fetch-page.ts         <- fetch + puppeteer fallback
-  clean-html.ts         <- readability + tag stripping
-  extract.ts            <- Gemini call + schema validation
-  stripe.ts             <- checkout + webhook handler
-middleware.ts           <- api key check on /api/* routes
-memory.md               <- this file
-```
+### Payment flow
 
----
-
-## Build Order (Strict)
-
-- [ ] **Hour 1** - Scaffold Next.js project. Build `/v1/extract` with hardcoded API key. Get a working extraction response in terminal.
-- [ ] **Hour 2-3** - Add Supabase. Implement real API key auth. Log extractions to DB.
-- [ ] **Hour 4-5** - Add Puppeteer fallback. Add @mozilla/readability for HTML cleaning.
-- [ ] **Day 2 AM** - Stripe credit packs. Webhook to increment `requests_limit`. Supabase Auth on signup.
-- [ ] **Day 2 PM** - Landing page (one page). Docs page (one page). Live curl example on both.
-- [ ] **Day 3** - MCP server wrapping the API. Submit to glama.ai and MCP directory.
+1. Checkout is created through `POST /api/payments/checkout`
+2. Landing purchases create a new pending API key
+3. Dashboard purchases bind to the authenticated dashboard session
+4. Checkout state is stored server-side in `public.checkout_sessions`
+5. Dodo webhook hits `POST /api/payments/webhook`
+6. Webhook is deduplicated through `public.webhook_events`
+7. Purchase fulfillment uses an atomic credit-grant RPC
+8. Purchase history and checkout session state are updated
 
 ---
 
-## What NOT to Build in v1
+## Security Hardening Already Implemented
 
-- Schema builder UI
-- Extraction history dashboard
-- Batch endpoint (`/v1/extract/batch`)
-- Webhook delivery
-- Team/org accounts
-- JS rendering by default (Puppeteer is fallback ONLY)
-- Support for file uploads (PDF, DOCX) - future
-- Subscription tiers - credits only in v1
+### Extraction API
 
----
+- strict request validation in `lib/extract-schema.ts`
+- strict model output validation in `lib/extract-schema.ts`
+- SSRF protections in `lib/http-safety.ts`
+  - only `http/https`
+  - no embedded credentials
+  - only standard ports
+  - blocks private, loopback, link-local, and internal IP targets
+  - validates redirects
+  - enforces content-type checks
+  - enforces response byte caps
+  - request timeout for remote fetches
+- atomic quota reservation via `consume_api_key_request`
+- refund on failed extraction via `adjust_api_key_usage`
+- per-IP route throttling for extraction requests
+- request IDs added to extraction responses
+- structured extraction logging via `lib/observability.ts`
 
-## MCP Server (Day 3)
+### Dashboard auth
 
-Build an MCP server that wraps the API so Gemini-compatible agents and editors can call it natively.
+- raw API key is no longer used as an ongoing dashboard credential
+- dashboard now uses server-side session records in `public.dashboard_sessions`
+- dashboard top-ups no longer trust hidden raw key form fields
+- dashboard extractions route now requires a dashboard session
+- key regeneration remains disabled until a stronger product-level identity model exists
 
-**Tool definition:**
-```json
-{
-  "name": "extract_structured_data",
-  "description": "Extract structured JSON from any URL. Define the schema, get back clean data. Use for scraping product pages, articles, job listings, company data, or any web content.",
-  "inputSchema": {
-    "type": "object",
-    "properties": {
-      "url": { "type": "string", "description": "The URL to extract data from" },
-      "schema": {
-        "type": "object",
-        "description": "Key-value pairs where keys are field names and values are types: string, number, boolean, date"
-      }
-    },
-    "required": ["url", "schema"]
-  }
-}
-```
+### Payments and billing
 
-**Distribution after shipping MCP:**
-1. Submit to glama.ai MCP directory
-2. Submit to mcp.so
-3. Post in r/ClaudeAI and r/cursor with a demo
-4. Write a short tutorial: "Extract structured data from any website in your Claude/Cursor agent"
+- raw API keys are no longer placed in return URLs
+- checkout state moved server-side into `public.checkout_sessions`
+- encrypted access cookie gates secure key reveal after purchase
+- webhook idempotency added with `public.webhook_events`
+- fulfillment no longer directly mutates credits from route code
+- atomic credit grants now flow through `grant_api_key_credits`
+- append-only billing audit table added: `public.credit_ledger`
+- purchase history is fail-closed instead of silently ignored
 
----
+### Sensitive routes
 
-## Validation Criteria (Week 1)
+- checkout creation has DB-backed route rate limiting
+- capital login has DB-backed route rate limiting
+- dashboard login has DB-backed route rate limiting
+- webhook handling uses safer structured logging
 
-**Green signal:** A user calls the endpoint 50+ times in their first 48 hours.
-**Red signal:** Users sign up but never call the endpoint.
+### Platform hardening
 
-Do not build anything new until the green signal appears.
-
----
-
-## Distribution Channels (in order)
-
-1. Hacker News Show HN post on launch day
-2. glama.ai + mcp.so (MCP directory listings)
-3. RapidAPI marketplace listing
-4. LangChain / LlamaIndex community Discord
-5. Cursor community forum
-6. Tutorial blog post targeting: "structured data extraction API" keyword
+- environment validation added in `lib/env.ts`
+- security headers added in `next.config.ts`
+- no-op `proxy.ts` removed
+- old URL-based checkout state helper removed
 
 ---
 
-## Key Decisions Made
+## Database State
 
-| Decision | Choice | Reason |
-|---|---|---|
-| LLM model | Gemini | Current model in use |
-| Pricing model | Credits (not subscription) | Matches agent usage patterns |
-| Auth method | API key in header | Agents can't do OAuth flows |
-| HTML cleaning | Readability first | Token reduction = cost reduction |
-| Deployment | Vercel | Fastest path to public URL |
-| MCP | Yes, Day 3 | Code-level distribution moat |
+### Existing / committed migrations
+
+- `supabase/migrations/20260517190000_create_purchase_history.sql`
+- `supabase/migrations/20260517213000_harden_core_schema.sql`
+- `supabase/migrations/20260518091500_production_api_stability.sql`
+
+### Important tables now in play
+
+- `public.api_keys`
+- `public.extractions`
+- `public.purchase_history`
+- `public.checkout_sessions`
+- `public.webhook_events`
+- `public.dashboard_sessions`
+- `public.request_rate_limits`
+- `public.credit_ledger`
+
+### Important RPCs now in play
+
+- `public.consume_api_key_request`
+- `public.adjust_api_key_usage`
+- `public.claim_rate_limit_slot`
+- `public.grant_api_key_credits`
 
 ---
 
-## Open Questions (Decide Before Building)
+## Important Files
 
-- [ ] What is the product name / domain?
-- [ ] What is the free tier limit? (currently set to 50 calls)
-- [ ] Do we support CSS selectors in v1 or only full-page extraction?
-- [ ] Rate limit per API key: calls/minute? (suggest: 10 req/min on free, 60 on paid)
+### Core API
+
+- `app/api/v1/extract/route.ts`
+- `lib/extract-schema.ts`
+- `lib/http-safety.ts`
+- `lib/api-key-consumption.ts`
+- `lib/extract.ts`
+
+### Dashboard
+
+- `app/api/v1/dashboard/route.ts`
+- `app/api/v1/dashboard/session/route.ts`
+- `app/api/v1/extractions/route.ts`
+- `lib/dashboard-session.ts`
+- `lib/dashboard-data.ts`
+- `components/dashboard/DashboardClient.tsx`
+- `app/dashboard/page.tsx`
+
+### Payments
+
+- `app/api/payments/checkout/route.ts`
+- `app/api/payments/webhook/route.ts`
+- `app/checkout/complete/page.tsx`
+- `app/checkout/cancel/page.tsx`
+- `app/checkout/cleanup/route.ts`
+- `lib/checkout-session.ts`
+- `lib/payment-fulfillment.ts`
+- `lib/purchase-history.ts`
+- `lib/webhook-events.ts`
+- `lib/dodo.ts`
+
+### Shared security / ops
+
+- `lib/env.ts`
+- `lib/crypto.ts`
+- `lib/observability.ts`
+- `lib/request-rate-limit.ts`
+- `lib/supabase.ts`
+- `next.config.ts`
+
+---
+
+## Current Behavior and Semantics
+
+### Extraction API
+
+**Route:** `POST /api/v1/extract`
+
+**Auth:** `x-api-key`
+
+**Expected failure classes:**
+- `400` invalid JSON or invalid request body
+- `401` missing or invalid API key
+- `402` credits exhausted
+- `415` unsupported remote content type
+- `422` extraction validation failure or unusable remote response
+- `429` API key or IP rate limit
+- `500` internal failure
+- `504` remote fetch timeout
+
+### Dashboard
+
+**Login route:** `POST /api/v1/dashboard/session`  
+**Session check:** `GET /api/v1/dashboard/session`  
+**Logout:** `DELETE /api/v1/dashboard/session`  
+**Dashboard data:** `GET /api/v1/dashboard`  
+**Recent extractions:** `GET /api/v1/extractions`
+
+### Payments
+
+**Checkout:** `POST /api/payments/checkout`  
+**Webhook:** `POST /api/payments/webhook`
+
+Dashboard top-ups now depend on an authenticated dashboard session and no longer accept a client-supplied `existingApiKey`.
+
+---
+
+## Verification Status
+
+These have been verified locally after the latest hardening pass:
+
+- `npm run lint` passes
+- `npm run build` passes
+
+---
+
+## Current Launch Blockers
+
+These are the main remaining operational blockers before public launch with real payments:
+
+1. Apply the committed Supabase migrations to the real project database.
+2. Confirm the new tables and RPCs exist in production:
+   - `dashboard_sessions`
+   - `request_rate_limits`
+   - `credit_ledger`
+   - `claim_rate_limit_slot`
+   - `grant_api_key_credits`
+3. End-to-end test Dodo webhook delivery against the deployed environment.
+4. Confirm purchase fulfillment and refund behavior under retries and webhook duplication.
+5. Decide whether to keep the capital page password flow at all, since it is still not full admin auth.
+6. Add production alerting / external log drain if needed beyond structured server logs.
+
+---
+
+## Known Product Constraints
+
+- API keys are still the only product-facing identity for extraction access.
+- Dashboard sessions are now safer, but there is still no full user account model for customers.
+- API key regeneration is intentionally disabled until a stronger account ownership model exists.
+- Billing is now auditable, but subscriptions are not implemented.
+- Credit packs are the current billing model.
+
+---
+
+## What Changed Recently
+
+### First hardening wave
+
+- added environment validation
+- added SSRF-safe remote fetching
+- added strict extraction request and model output validation
+- added atomic API key quota reservation/refund
+- moved checkout state server-side
+- added webhook idempotency
+- added security headers
+- removed raw key from checkout URLs
+
+### Second hardening wave
+
+- added server-side dashboard sessions
+- removed raw key dependence from dashboard reads and dashboard top-ups
+- added `credit_ledger`
+- added DB-backed public route rate limiting
+- added structured observability helpers and request IDs
+- added capital login rate limiting
+- updated extraction logging for usage and refunds
+
+---
+
+## Current Open Questions
+
+- Should Extrapify add full customer auth with Supabase Auth before launch, or keep the product API-key-first for now?
+- Should the capital page be replaced with proper admin auth and RBAC before deploy?
+- Should credit balance eventually derive from ledger aggregation instead of cached counters?
+- Do we want subscription billing later, or keep prepaid credits as the only monetization model?
+
+---
+
+## Ground Truth Reminder
+
+If `memory.md` and the code disagree, trust the code and update `memory.md` again.

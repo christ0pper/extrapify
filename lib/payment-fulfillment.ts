@@ -1,12 +1,8 @@
 import { findOrCreateApiKeyRecord } from '@/lib/api-key-factory';
 import { findPricingTierByName, type PricingTierKey } from '@/lib/pricing';
 import { claimPurchaseFulfillment } from '@/lib/purchase-history';
+import { logError } from '@/lib/observability';
 import { supabase } from '@/lib/supabase';
-
-type ApiKeyRow = {
-  id: string;
-  requests_limit: number | null;
-};
 
 type FulfillApiPlanPurchaseResult = {
   apiKeyId: string | null;
@@ -21,6 +17,8 @@ export async function fulfillApiPlanPurchase(
   checkoutSessionId?: string,
   keyHash?: string | null
 ): Promise<FulfillApiPlanPurchaseResult> {
+  void baseRequestsLimit;
+
   if (!Number.isFinite(credits) || credits <= 0) {
     return { apiKeyId, success: false };
   }
@@ -46,53 +44,49 @@ export async function fulfillApiPlanPurchase(
       });
       resolvedApiKeyId = created.apiKeyId;
     } catch (error: unknown) {
-      console.error(
-        'PAYMENT FULFILLMENT KEY CREATE ERROR:',
-        error instanceof Error ? error.message : 'Unknown error'
-      );
+      logError('payments.fulfillment_key_create_failed', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
       return { apiKeyId: null, success: false };
     }
   }
 
-  if (checkoutSessionId) {
-    const canApply = await claimPurchaseFulfillment(checkoutSessionId);
-
-    if (!canApply) {
-      return { apiKeyId: resolvedApiKeyId, success: true };
-    }
-  }
-
-  const { data, error } = await supabase
-    .from('api_keys')
-    .select('id, requests_limit')
-    .eq('id', resolvedApiKeyId)
-    .maybeSingle();
-
-  if (error || !data) {
+  if (!checkoutSessionId) {
     return { apiKeyId: resolvedApiKeyId, success: false };
   }
 
-  const keyRow = data as ApiKeyRow;
-  const currentLimit = keyRow.requests_limit ?? 0;
+  const fulfillmentClaim = await claimPurchaseFulfillment(checkoutSessionId);
 
-  const nextLimit = checkoutSessionId
-    ? currentLimit + credits
-    : Math.max(currentLimit, baseRequestsLimit + credits);
-
-  if (currentLimit >= nextLimit) {
+  if (fulfillmentClaim === 'already_claimed') {
     return { apiKeyId: resolvedApiKeyId, success: true };
   }
 
-  const { error: updateError } = await supabase
-    .from('api_keys')
-    .update({
-      requests_limit: nextLimit,
-      tier: tier.key,
-    })
-    .eq('id', resolvedApiKeyId);
+  if (fulfillmentClaim !== 'claimed') {
+    return { apiKeyId: resolvedApiKeyId, success: false };
+  }
 
-  if (updateError) {
-    console.error('PAYMENT FULFILLMENT ERROR:', updateError.message);
+  const { data, error } = await supabase.rpc('grant_api_key_credits', {
+    p_api_key_id: resolvedApiKeyId,
+    p_checkout_session_id: checkoutSessionId,
+    p_credits: credits,
+    p_metadata: {
+      tier_key: tier.key,
+      tier_name: tier.name,
+    },
+    p_tier: tier.key,
+  });
+
+  if (error) {
+    logError('payments.fulfillment_credit_grant_failed', {
+      apiKeyId: resolvedApiKeyId,
+      checkoutSessionId,
+      error: error.message,
+      tierKey: tier.key,
+    });
+    return { apiKeyId: resolvedApiKeyId, success: false };
+  }
+
+  if (data !== true) {
     return { apiKeyId: resolvedApiKeyId, success: false };
   }
 

@@ -1,23 +1,27 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest } from 'next/server';
+import { getCheckoutSessionRecord, updateCheckoutSessionStatus } from '@/lib/checkout-session';
 import { getDodoClient } from '@/lib/dodo';
+import { getRequestId, jsonWithRequestId, logError, logInfo, logWarn } from '@/lib/observability';
 import { fulfillApiPlanPurchase } from '@/lib/payment-fulfillment';
 import { findPricingTierByName } from '@/lib/pricing';
 import { updatePurchaseHistoryStatus } from '@/lib/purchase-history';
-import { supabase } from '@/lib/supabase';
+import { markWebhookEventProcessed, claimWebhookEvent } from '@/lib/webhook-events';
 
-const FAILURE_EVENT_TO_TIER: Record<string, string> = {
-  'payment.failed': 'payment_failed',
-  'payment.cancelled': 'payment_cancelled',
-};
+const FAILURE_STATUSES = {
+  'payment.cancelled': 'cancelled',
+  'payment.failed': 'failed',
+} as const;
 
 export async function POST(request: NextRequest) {
+  const requestId = getRequestId(request);
   const rawBody = await request.text();
+  const webhookId = request.headers.get('webhook-id') ?? '';
 
   try {
     const dodo = getDodoClient();
     const event = dodo.webhooks.unwrap(rawBody, {
       headers: {
-        'webhook-id': request.headers.get('webhook-id') ?? '',
+        'webhook-id': webhookId,
         'webhook-signature': request.headers.get('webhook-signature') ?? '',
         'webhook-timestamp': request.headers.get('webhook-timestamp') ?? '',
       },
@@ -28,75 +32,93 @@ export async function POST(request: NextRequest) {
       event.type !== 'payment.failed' &&
       event.type !== 'payment.cancelled'
     ) {
-      return NextResponse.json({ received: true });
+      const eventKey = webhookId || `${event.type}:${event.timestamp}`;
+      const claimed = await claimWebhookEvent({
+        eventKey,
+        eventType: event.type,
+        payload: event,
+        provider: 'dodo',
+      });
+
+      if (!claimed) {
+        return jsonWithRequestId({ received: true }, requestId);
+      }
+
+      await markWebhookEventProcessed('dodo', eventKey, 'ignored');
+      return jsonWithRequestId({ received: true }, requestId);
     }
 
-    const eventData = event.data as {
+    const payment = event.data as {
+      checkout_session_id?: string | null;
       metadata?: Record<string, string | undefined> | null;
-      object?: {
-        metadata?: Record<string, string | undefined> | null;
-        checkout_session_id?: string | null;
-      } | null;
+      payment_id?: string | null;
     };
-    const metadata = eventData.object?.metadata ?? eventData.metadata ?? {};
+    const metadata = payment.metadata ?? {};
+    const checkoutSessionId = payment.checkout_session_id ?? null;
+    const eventKey = webhookId || payment.payment_id || `${event.type}:${event.timestamp}`;
+
+    const claimed = await claimWebhookEvent({
+      checkoutSessionId,
+      eventKey,
+      eventType: event.type,
+      payload: event,
+      provider: 'dodo',
+    });
+
+    if (!claimed) {
+      return jsonWithRequestId({ received: true }, requestId);
+    }
+
+    const checkoutSession = checkoutSessionId
+      ? await getCheckoutSessionRecord(checkoutSessionId)
+      : null;
     const purchaseKind = metadata.purchase_kind;
-    const checkoutSessionId = eventData.object?.checkout_session_id ?? null;
 
     if (purchaseKind !== 'api_plan') {
-      return NextResponse.json({ received: true });
+      await markWebhookEventProcessed('dodo', eventKey, 'ignored');
+      return jsonWithRequestId({ received: true }, requestId);
     }
 
-    const apiKeyId = metadata.api_key_id ?? null;
-    const keyHash = metadata.key_hash ?? null;
-    const tierKey = metadata.tier_key;
+    const apiKeyId = metadata.api_key_id ?? checkoutSession?.api_key_id ?? null;
+    const keyHash = metadata.key_hash ?? checkoutSession?.key_hash ?? null;
+    const tierKey = metadata.tier_key ?? checkoutSession?.tier_key ?? null;
     const credits = Number.parseInt(metadata.credits ?? '0', 10);
     const baseRequestsLimit = Number.parseInt(
-      metadata.base_requests_limit ?? '0',
+      metadata.base_requests_limit ?? String(checkoutSession?.base_requests_limit ?? 0),
       10
     );
 
-    if (!apiKeyId && !keyHash) {
-      return NextResponse.json({ received: true });
-    }
+    if (event.type in FAILURE_STATUSES) {
+      const failureStatus = FAILURE_STATUSES[event.type as keyof typeof FAILURE_STATUSES];
 
-    const failureTier = FAILURE_EVENT_TO_TIER[event.type];
-
-    if (failureTier) {
       if (checkoutSessionId) {
-        await updatePurchaseHistoryStatus(
-          checkoutSessionId,
-          failureTier === 'payment_cancelled' ? 'cancelled' : 'failed'
-        );
+        await updatePurchaseHistoryStatus(checkoutSessionId, failureStatus);
+        await updateCheckoutSessionStatus(checkoutSessionId, failureStatus);
       }
 
-      if (apiKeyId) {
-        const { error: updateError } = await supabase
-          .from('api_keys')
-          .update({
-            tier: failureTier,
-          })
-          .eq('id', apiKeyId)
-          .eq('requests_limit', 0);
-
-        if (updateError) {
-          console.error('DODO WEBHOOK FAILURE MARK ERROR:', updateError.message);
-        }
-      }
-
-      return NextResponse.json({ received: true });
+      logWarn('payments.webhook_payment_failed', {
+        checkoutSessionId,
+        eventKey,
+        requestId,
+        status: failureStatus,
+      });
+      await markWebhookEventProcessed('dodo', eventKey, 'processed');
+      return jsonWithRequestId({ received: true }, requestId);
     }
 
     if (!tierKey || !Number.isFinite(credits) || credits <= 0) {
-      return NextResponse.json({ received: true });
+      await markWebhookEventProcessed('dodo', eventKey, 'ignored');
+      return jsonWithRequestId({ received: true }, requestId);
     }
 
     const tier = findPricingTierByName(tierKey);
 
-    if (!tier) {
-      return NextResponse.json({ received: true });
+    if (!tier || (!apiKeyId && !keyHash)) {
+      await markWebhookEventProcessed('dodo', eventKey, 'ignored');
+      return jsonWithRequestId({ received: true }, requestId);
     }
 
-    await fulfillApiPlanPurchase(
+    const fulfillment = await fulfillApiPlanPurchase(
       apiKeyId,
       tier.key,
       credits,
@@ -105,13 +127,59 @@ export async function POST(request: NextRequest) {
       keyHash
     );
 
-    return NextResponse.json({ received: true });
+    if (!fulfillment.success) {
+      await markWebhookEventProcessed(
+        'dodo',
+        eventKey,
+        'failed',
+        'Payment was confirmed but credits could not be fulfilled'
+      );
+
+      logError('payments.webhook_fulfillment_failed', {
+        apiKeyId,
+        checkoutSessionId,
+        eventKey,
+        requestId,
+        tierKey,
+      });
+      return jsonWithRequestId({ received: true }, requestId, { status: 500 });
+    }
+
+    if (checkoutSessionId) {
+      await updateCheckoutSessionStatus(checkoutSessionId, 'succeeded');
+    }
+
+    logInfo('payments.webhook_fulfillment_succeeded', {
+      apiKeyId: fulfillment.apiKeyId,
+      checkoutSessionId,
+      eventKey,
+      requestId,
+      tierKey,
+    });
+    await markWebhookEventProcessed('dodo', eventKey, 'processed');
+    return jsonWithRequestId({ received: true }, requestId);
   } catch (error: unknown) {
     const message =
       error instanceof Error ? error.message : 'Invalid webhook signature';
 
-    console.error('DODO WEBHOOK ERROR:', message);
+    if (webhookId) {
+      try {
+        await markWebhookEventProcessed('dodo', webhookId, 'failed', message);
+      } catch (markError: unknown) {
+        logError('payments.webhook_mark_failed', {
+          error:
+            markError instanceof Error ? markError.message : 'Failed to mark webhook error',
+          requestId,
+          webhookId,
+        });
+      }
+    }
 
-    return NextResponse.json({ error: message }, { status: 401 });
+    logError('payments.webhook_invalid', {
+      error: message,
+      requestId,
+      webhookId,
+    });
+    return jsonWithRequestId({ error: 'Invalid webhook request' }, requestId, { status: 401 });
   }
 }

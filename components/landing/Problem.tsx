@@ -9,7 +9,7 @@ const problems = [
   {
     icon: Zap,
     title: "Raw HTML in LLMs is expensive",
-    body: "Stuffing 200KB of markup into a prompt burns tokens, latency, and your budget — for inconsistent results.",
+    body: "Stuffing 200KB of markup into a prompt burns tokens, latency, and your budget for inconsistent results.",
   },
   {
     icon: AlertTriangle,
@@ -27,7 +27,8 @@ export function Problem() {
           Web data extraction is still painful
         </h2>
         <p className="mt-4 text-muted-foreground">
-          You shouldn't need a small team to keep a scraper alive — or a fine-tuned model to turn a page into JSON.
+          You shouldn&apos;t need a small team to keep a scraper alive or a fine-tuned
+          model to turn a page into JSON.
         </p>
       </div>
 

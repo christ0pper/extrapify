@@ -1,31 +1,17 @@
-import { createHash, timingSafeEqual } from 'crypto';
 import { cookies } from 'next/headers';
+import { hashValue, safeCompare } from '@/lib/crypto';
+import { getCapitalEnv } from '@/lib/env';
 
 const CAPITAL_COOKIE_NAME = 'capital-access';
 const CAPITAL_COOKIE_MAX_AGE = 60 * 60 * 24 * 14;
 
 function getCapitalPassword() {
-  const password = process.env.CAPITAL_ACCESS_PASSWORD?.trim();
+  const password = getCapitalEnv().CAPITAL_ACCESS_PASSWORD?.trim();
   return password || null;
-}
-
-function hashValue(value: string) {
-  return createHash('sha256').update(value).digest('hex');
 }
 
 function getCapitalSessionSignature(password: string) {
   return `v1:${hashValue(password)}`;
-}
-
-function safeCompare(left: string, right: string) {
-  const leftBuffer = Buffer.from(left);
-  const rightBuffer = Buffer.from(right);
-
-  if (leftBuffer.length !== rightBuffer.length) {
-    return false;
-  }
-
-  return timingSafeEqual(leftBuffer, rightBuffer);
 }
 
 export function isCapitalAccessConfigured() {

@@ -1,8 +1,13 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useState,
+  type FormEvent,
+} from "react";
 import Link from "next/link";
-import { Copy, RefreshCw, Loader2, ExternalLink } from "lucide-react";
+import { Copy, ExternalLink, Loader2 } from "lucide-react";
 import { pricingTiers } from "@/lib/pricing";
 
 type Extraction = {
@@ -20,12 +25,12 @@ type DashboardData = {
   requests_used: number;
   requests_limit: number;
   created_at: string;
+  key_suffix: string;
   month: { extractions: number; cost_usd: number; tokens_used: number };
   extractions: Extraction[];
 };
 
 type DashboardClientProps = {
-  initialApiKey?: string | null;
   purchaseStatus?: "success" | "pending" | "cancelled" | null;
 };
 
@@ -33,89 +38,157 @@ function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
-function maskKey(key: string) {
-  if (!key) return "";
-  const tail = key.slice(-4);
-  return `sk_live_••••••••••••${tail}`;
+function maskKey(keySuffix: string, hasRawKey: boolean) {
+  return hasRawKey
+    ? `sk_live_****************${keySuffix}`
+    : `sk_live_(hidden-in-session)****${keySuffix}`;
 }
 
 export function DashboardClient({
-  initialApiKey = null,
   purchaseStatus = null,
 }: DashboardClientProps) {
-  const [keyInput, setKeyInput] = useState(initialApiKey ?? "");
-  const [apiKey, setApiKey] = useState<string | null>(initialApiKey);
+  const [keyInput, setKeyInput] = useState("");
+  const [apiKey, setApiKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sessionChecked, setSessionChecked] = useState(false);
 
   const [data, setData] = useState<DashboardData | null>(null);
   const [extractions, setExtractions] = useState<Extraction[]>([]);
 
   const [copied, setCopied] = useState(false);
-  const [confirmRegen, setConfirmRegen] = useState(false);
-  const [regenLoading, setRegenLoading] = useState(false);
   const [avgConfidence, setAvgConfidence] = useState<number | null>(null);
 
-  async function loadDashboard(keyToUse: string) {
+  function applyDashboardData(dashboard: DashboardData) {
+    setData(dashboard);
+    setExtractions(dashboard.extractions);
+
+    const successWithConf = dashboard.extractions.filter(
+      (extraction) =>
+        extraction.status === "success" &&
+        typeof extraction.confidence === "number"
+    );
+
+    setAvgConfidence(
+      successWithConf.length
+        ? successWithConf.reduce(
+            (total, extraction) => total + (extraction.confidence ?? 0),
+            0
+          ) / successWithConf.length
+        : null
+    );
+  }
+
+  const restoreSession = useEffectEvent(async () => {
     setLoading(true);
     setError(null);
+
     try {
-      const dashRes = await fetch("/api/v1/dashboard", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ key: keyToUse }),
+      const response = await fetch("/api/v1/dashboard/session", {
+        credentials: "same-origin",
       });
 
-      if (dashRes.status === 404) {
+      if (response.status === 401) {
+        setData(null);
+        setExtractions([]);
+        setApiKey(null);
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error("Failed to restore dashboard session");
+      }
+
+      const payload = (await response.json()) as {
+        authenticated: boolean;
+        dashboard?: DashboardData;
+      };
+
+      if (!payload.authenticated || !payload.dashboard) {
+        setData(null);
+        setExtractions([]);
+        setApiKey(null);
+        return;
+      }
+
+      applyDashboardData(payload.dashboard);
+    } catch (sessionError: unknown) {
+      setError(getErrorMessage(sessionError, "Something went wrong"));
+    } finally {
+      setLoading(false);
+      setSessionChecked(true);
+    }
+  });
+
+  useEffect(() => {
+    if (sessionChecked) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void restoreSession();
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [sessionChecked]);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const normalizedKey = keyInput.trim();
+
+    if (!normalizedKey) {
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch("/api/v1/dashboard/session", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ key: normalizedKey }),
+      });
+
+      if (response.status === 404) {
         setError("API key not found.");
         setApiKey(null);
         setData(null);
         setExtractions([]);
         return;
       }
-      if (!dashRes.ok) {
+
+      if (response.status === 429) {
+        const payload = (await response.json()) as { error?: string };
+        setError(payload.error ?? "Too many login attempts. Please try again later.");
+        return;
+      }
+
+      if (!response.ok) {
         throw new Error("Failed to load dashboard");
       }
 
-      const dash = (await dashRes.json()) as DashboardData;
+      const payload = (await response.json()) as {
+        authenticated: boolean;
+        dashboard?: DashboardData;
+      };
 
-      setApiKey(keyToUse);
-      setData(dash);
-      setExtractions(dash.extractions);
+      if (!payload.authenticated || !payload.dashboard) {
+        throw new Error("Dashboard session could not be created");
+      }
 
-      const successWithConf = dash.extractions.filter(
-        (extraction) =>
-          extraction.status === "success" &&
-          typeof extraction.confidence === "number"
-      );
-
-      setAvgConfidence(
-        successWithConf.length
-          ? successWithConf.reduce(
-              (total, extraction) => total + (extraction.confidence ?? 0),
-              0
-            ) / successWithConf.length
-          : null
-      );
+      setApiKey(normalizedKey);
+      setKeyInput("");
+      applyDashboardData(payload.dashboard);
     } catch (loadError: unknown) {
       setError(getErrorMessage(loadError, "Something went wrong"));
     } finally {
       setLoading(false);
+      setSessionChecked(true);
     }
-  }
-
-  useEffect(() => {
-    if (!initialApiKey || data || loading) {
-      return;
-    }
-
-    void loadDashboard(initialApiKey);
-  }, [data, initialApiKey, loading]);
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    if (!keyInput.trim()) return;
-    await loadDashboard(keyInput.trim());
   }
 
   async function handleCopy() {
@@ -125,35 +198,36 @@ export function DashboardClient({
     setTimeout(() => setCopied(false), 1500);
   }
 
-  async function handleRegenerate() {
-    if (!apiKey) return;
-    setRegenLoading(true);
+  async function handleSignOut() {
+    setLoading(true);
+    setError(null);
+
     try {
-      const res = await fetch("/api/v1/regenerate-key", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ key: apiKey }),
+      await fetch("/api/v1/dashboard/session", {
+        method: "DELETE",
+        credentials: "same-origin",
       });
-      if (!res.ok) throw new Error("Failed to regenerate");
-      const json = await res.json();
-      setKeyInput(json.api_key);
-      await loadDashboard(json.api_key);
-      setConfirmRegen(false);
-    } catch (regenError: unknown) {
-      setError(getErrorMessage(regenError, "Failed to regenerate"));
+    } catch {
+      // Best-effort session teardown.
     } finally {
-      setRegenLoading(false);
+      setApiKey(null);
+      setData(null);
+      setExtractions([]);
+      setKeyInput("");
+      setLoading(false);
+      setSessionChecked(true);
     }
   }
 
-  if (!apiKey || !data) {
+  if (!data) {
     return (
       <div className="mx-auto max-w-xl">
         <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
           Dashboard
         </h1>
         <p className="mt-3 text-muted-foreground">
-          Enter your API key to view usage, credits, and recent extractions.
+          Enter your API key once to create a secure dashboard session for usage,
+          credits, and billing activity.
         </p>
 
         <form
@@ -191,7 +265,7 @@ export function DashboardClient({
             )}
           </button>
           <p className="mt-4 text-center text-xs text-muted-foreground">
-            Don't have a key?{" "}
+            Don&apos;t have a key?{" "}
             <Link
               href="/#pricing"
               className="text-foreground underline-offset-4 hover:underline"
@@ -252,12 +326,7 @@ export function DashboardClient({
           </p>
         </div>
         <button
-          onClick={() => {
-            setApiKey(null);
-            setData(null);
-            setExtractions([]);
-            setKeyInput("");
-          }}
+          onClick={() => void handleSignOut()}
           className="hidden rounded-md border border-border bg-secondary/40 px-3 py-1.5 text-xs text-muted-foreground transition hover:border-primary/40 hover:text-foreground sm:inline-flex"
         >
           Sign out
@@ -270,23 +339,22 @@ export function DashboardClient({
         </div>
         <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <code className="break-all rounded-md border border-border bg-secondary/40 px-3 py-2 font-mono text-sm text-foreground">
-            {maskKey(apiKey)}
+            {maskKey(data.key_suffix, Boolean(apiKey))}
           </code>
-          <div className="flex shrink-0 gap-2">
+          <div className="flex shrink-0 flex-col items-end gap-2">
             <button
               onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/40 px-3 py-2 text-xs font-medium text-foreground transition hover:border-primary/40 hover:bg-secondary"
+              disabled={!apiKey}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/40 px-3 py-2 text-xs font-medium text-foreground transition hover:border-primary/40 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Copy className="h-3.5 w-3.5" />
               {copied ? "Copied" : "Copy"}
             </button>
-            <button
-              onClick={() => setConfirmRegen(true)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive transition hover:bg-destructive/20"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Regenerate
-            </button>
+            <p className="max-w-[240px] text-right text-[11px] text-muted-foreground">
+              {apiKey
+                ? "Raw key copy stays available in this tab only."
+                : "For safety, the raw key is not restored from the server after sign-in."}
+            </p>
           </div>
         </div>
       </section>
@@ -439,8 +507,8 @@ export function DashboardClient({
             Top up this API key
           </h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            Buy another credit pack and we&apos;ll automatically add it to the
-            API key currently loaded in your dashboard.
+            Buy another credit pack and we&apos;ll attach it to the API key in
+            your authenticated dashboard session.
           </p>
         </div>
 
@@ -490,7 +558,6 @@ export function DashboardClient({
               >
                 <input type="hidden" name="purchaseKind" value="api_plan" />
                 <input type="hidden" name="tierKey" value={tier.key} />
-                <input type="hidden" name="existingApiKey" value={apiKey} />
                 <input type="hidden" name="checkoutSource" value="dashboard" />
                 <button type="submit" className="h-full w-full">
                   Add credits
@@ -500,41 +567,6 @@ export function DashboardClient({
           ))}
         </div>
       </section>
-
-      {confirmRegen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
-          onClick={() => !regenLoading && setConfirmRegen(false)}
-        >
-          <div
-            className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-card"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <h2 className="text-lg font-semibold">Regenerate API key?</h2>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Your current key will stop working immediately. Any apps or
-              scripts using it will need to be updated.
-            </p>
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                onClick={() => setConfirmRegen(false)}
-                disabled={regenLoading}
-                className="rounded-md border border-border bg-secondary/40 px-4 py-2 text-sm transition hover:bg-secondary"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleRegenerate}
-                disabled={regenLoading}
-                className="inline-flex items-center gap-2 rounded-md bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground transition hover:opacity-90 disabled:opacity-60"
-              >
-                {regenLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-                Regenerate
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

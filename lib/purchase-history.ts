@@ -61,7 +61,7 @@ export async function createPurchaseHistoryEntry({
   );
 
   if (error) {
-    console.error('PURCHASE HISTORY CREATE ERROR:', error.message);
+    throw new Error(`Failed to create purchase history entry: ${error.message}`);
   }
 }
 
@@ -86,7 +86,7 @@ export async function updatePurchaseHistoryStatus(
     .eq('checkout_session_id', checkoutSessionId);
 
   if (error) {
-    console.error('PURCHASE HISTORY STATUS ERROR:', error.message);
+    throw new Error(`Failed to update purchase history status: ${error.message}`);
   }
 }
 
@@ -106,12 +106,11 @@ export async function claimPurchaseFulfillment(checkoutSessionId: string) {
     .maybeSingle();
 
   if (error) {
-    console.error('PURCHASE HISTORY CLAIM ERROR:', error.message);
-    return false;
+    throw new Error(`Failed to claim purchase fulfillment: ${error.message}`);
   }
 
   if (data) {
-    return true;
+    return 'claimed' as const;
   }
 
   const { data: existing, error: existingError } = await supabase
@@ -121,10 +120,18 @@ export async function claimPurchaseFulfillment(checkoutSessionId: string) {
     .maybeSingle();
 
   if (existingError) {
-    console.error('PURCHASE HISTORY READ ERROR:', existingError.message);
-    return false;
+    throw new Error(`Failed to read purchase history entry: ${existingError.message}`);
   }
 
   const row = existing as PurchaseHistoryRow | null;
-  return row?.status === 'succeeded' && Boolean(row.fulfilled_at);
+
+  if (!row) {
+    return 'missing' as const;
+  }
+
+  if (row.status === 'succeeded' && Boolean(row.fulfilled_at)) {
+    return 'already_claimed' as const;
+  }
+
+  return 'missing' as const;
 }

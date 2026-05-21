@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Braces } from "lucide-react";
 
 export function Nav() {
   return (
@@ -11,20 +10,20 @@ export function Nav() {
         </Link>
 
         <nav className="hidden items-center gap-8 md:flex">
-          <a href="/#example" className="text-sm text-muted-foreground transition hover:text-foreground">Example</a>
-          <a href="/#use-cases" className="text-sm text-muted-foreground transition hover:text-foreground">Use cases</a>
-          <a href="/#pricing" className="text-sm text-muted-foreground transition hover:text-foreground">Pricing</a>
+          <Link href="/#example" className="text-sm text-muted-foreground transition hover:text-foreground">Example</Link>
+          <Link href="/#use-cases" className="text-sm text-muted-foreground transition hover:text-foreground">Use cases</Link>
+          <Link href="/#pricing" className="text-sm text-muted-foreground transition hover:text-foreground">Pricing</Link>
           <Link href="/docs" className="text-sm text-muted-foreground transition hover:text-foreground">Docs</Link>
         </nav>
 
         <div className="flex items-center gap-2">
           
-          <a
+          <Link
             href="/dashboard"
             className="inline-flex items-center rounded-md bg-foreground px-3.5 py-1.5 text-sm font-medium text-background transition hover:bg-foreground/90"
           >
             Already have key?
-          </a>
+          </Link>
         </div>
       </div>
     </header>

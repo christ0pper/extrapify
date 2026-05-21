@@ -1,27 +1,30 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { createApiKeyMaterial } from '@/lib/api-key-factory';
-import { findApiKeyByRawKey, normalizeApiKey } from '@/lib/api-keys';
 import {
-  serializeCheckoutState,
-  setCheckoutStateCookie,
-  type CheckoutCookieState,
-} from '@/lib/checkout-state';
+  createCheckoutSessionRecord,
+  setCheckoutAccessCookie,
+  type CheckoutSource,
+} from '@/lib/checkout-session';
+import { createOpaqueToken } from '@/lib/crypto';
+import { getAuthenticatedDashboardSession } from '@/lib/dashboard-session';
 import { getDodoClient } from '@/lib/dodo';
+import { getPaymentsEnv } from '@/lib/env';
+import { getRequestId, logError, logInfo, logWarn } from '@/lib/observability';
 import { createPurchaseHistoryEntry } from '@/lib/purchase-history';
 import { findPricingTierByName, type PricingTierKey } from '@/lib/pricing';
+import { claimRouteRateLimit } from '@/lib/request-rate-limit';
+import { supabase } from '@/lib/supabase';
+
+const env = getPaymentsEnv();
 
 function getProductIdForTier(tierKey: PricingTierKey) {
-  const map: Record<PricingTierKey, string | undefined> = {
-    starter: process.env.DODO_PRODUCT_STARTER_ID,
-    builder: process.env.DODO_PRODUCT_BUILDER_ID,
-    scale: process.env.DODO_PRODUCT_SCALE_ID,
+  const map: Record<PricingTierKey, string> = {
+    builder: env.DODO_PRODUCT_BUILDER_ID,
+    scale: env.DODO_PRODUCT_SCALE_ID,
+    starter: env.DODO_PRODUCT_STARTER_ID,
   };
 
   return map[tierKey] ?? null;
-}
-
-function getTipProductId() {
-  return process.env.DODO_PRODUCT_TIP_ID ?? null;
 }
 
 function absoluteUrl(request: NextRequest, path: string) {
@@ -32,76 +35,92 @@ function cancelUrlWithReason(
   request: NextRequest,
   kind: 'api_plan' | 'tip',
   reason: string,
-  tierKey?: PricingTierKey,
-  source?: 'landing' | 'dashboard',
-  stateToken?: string
+  options?: {
+    sessionId?: string;
+    source?: CheckoutSource;
+    tierKey?: PricingTierKey;
+  }
 ) {
   const params = new URLSearchParams({
     kind,
     reason,
   });
 
-  if (tierKey) {
-    params.set('tier', tierKey);
+  if (options?.sessionId) {
+    params.set('session', options.sessionId);
   }
 
-  if (source) {
-    params.set('source', source);
+  if (options?.source) {
+    params.set('source', options.source);
   }
 
-  if (stateToken) {
-    params.set('state', stateToken);
+  if (options?.tierKey) {
+    params.set('tier', options.tierKey);
   }
 
   return absoluteUrl(request, `/checkout/cancel?${params.toString()}`);
 }
 
 export async function POST(request: NextRequest) {
-  let submittedKind: 'api_plan' | 'tip' = 'api_plan';
-  let submittedTier: PricingTierKey | undefined;
-  let submittedSource: 'landing' | 'dashboard' | undefined;
-  let submittedStateToken: string | undefined;
+  const requestId = getRequestId(request);
+  let purchaseKind: 'api_plan' | 'tip' = 'api_plan';
+  let tierKey: PricingTierKey | undefined;
+  let checkoutSource: CheckoutSource | undefined;
+  let checkoutSessionId: string | undefined;
 
   try {
-    const formData = await request.formData();
-    const purchaseKind = formData.get('purchaseKind');
+    const rateLimit = await claimRouteRateLimit({
+      maxAttempts: 12,
+      request,
+      scope: 'payments-checkout',
+      windowSeconds: 600,
+    });
 
-    if (purchaseKind !== 'api_plan' && purchaseKind !== 'tip') {
+    if (!rateLimit.allowed) {
+      logWarn('payments.checkout_rate_limited', { requestId });
+      return NextResponse.json(
+        { error: 'Too many checkout attempts. Please try again later.' },
+        {
+          headers: rateLimit.headers,
+          status: 429,
+        }
+      );
+    }
+
+    const formData = await request.formData();
+    const submittedKind = formData.get('purchaseKind');
+
+    if (submittedKind !== 'api_plan' && submittedKind !== 'tip') {
       return NextResponse.json({ error: 'Invalid purchase kind' }, { status: 400 });
     }
 
-    submittedKind = purchaseKind;
+    purchaseKind = submittedKind;
 
     const dodo = getDodoClient();
 
     if (purchaseKind === 'tip') {
-      const tipProductId = getTipProductId();
-
-      if (!tipProductId) {
+      if (!env.DODO_PRODUCT_TIP_ID) {
         throw new Error('DODO_PRODUCT_TIP_ID is missing');
       }
 
       const session = await dodo.checkoutSessions.create({
-        product_cart: [{ product_id: tipProductId, quantity: 1 }],
+        cancel_url: absoluteUrl(request, '/checkout/cancel?kind=tip'),
         metadata: {
           purchase_kind: 'tip',
         },
+        product_cart: [{ product_id: env.DODO_PRODUCT_TIP_ID, quantity: 1 }],
         return_url: absoluteUrl(request, '/checkout/complete?kind=tip'),
-        cancel_url: absoluteUrl(request, '/checkout/cancel?kind=tip'),
       });
 
       return NextResponse.redirect(
-        session.checkout_url ??
-          cancelUrlWithReason(request, 'tip', 'missing-checkout-url'),
+        session.checkout_url ?? cancelUrlWithReason(request, 'tip', 'missing-checkout-url'),
         303
       );
     }
 
     const tierValue = formData.get('tierKey');
     const sourceValue = formData.get('checkoutSource');
-    const checkoutSource =
-      sourceValue === 'dashboard' ? 'dashboard' : 'landing';
-    submittedSource = checkoutSource;
+    checkoutSource = sourceValue === 'dashboard' ? 'dashboard' : 'landing';
 
     if (typeof tierValue !== 'string') {
       return NextResponse.json({ error: 'Missing tier' }, { status: 400 });
@@ -113,7 +132,39 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unknown tier' }, { status: 400 });
     }
 
-    submittedTier = tier.key;
+    tierKey = tier.key;
+
+    let apiKeyId: string | null = null;
+    let rawKey: string | null = null;
+    let keyHash: string | null = null;
+    let baseRequestsLimit = 0;
+    let userId: string | null = null;
+
+    if (checkoutSource === 'dashboard') {
+      const dashboardSession = await getAuthenticatedDashboardSession();
+
+      if (!dashboardSession) {
+        throw new Error('Dashboard top-ups require an authenticated dashboard session');
+      }
+
+      const { data: existingKey, error: existingKeyError } = await supabase
+        .from('api_keys')
+        .select('id, requests_limit, user_id')
+        .eq('id', dashboardSession.api_key_id)
+        .maybeSingle();
+
+      if (existingKeyError || !existingKey) {
+        throw new Error(existingKeyError?.message || 'Existing API key was not found');
+      }
+
+      apiKeyId = existingKey.id as string;
+      baseRequestsLimit = (existingKey.requests_limit as number | null) ?? 0;
+      userId = (existingKey.user_id as string | null) ?? null;
+    } else {
+      const pendingKey = createApiKeyMaterial();
+      rawKey = pendingKey.rawKey;
+      keyHash = pendingKey.keyHash;
+    }
 
     const productId = getProductIdForTier(tier.key);
 
@@ -121,51 +172,11 @@ export async function POST(request: NextRequest) {
       throw new Error(`Missing Dodo product ID for ${tier.key}`);
     }
 
-    const existingApiKeyInput = normalizeApiKey(formData.get('existingApiKey'));
-    let apiKeyId: string | null = null;
-    let rawKey: string;
-    let keyHash: string | null = null;
-    let baseRequestsLimit = 0;
-    let userId: string | null = null;
-
-    if (existingApiKeyInput) {
-      const { data: existingKey, error: existingKeyError } = await findApiKeyByRawKey<{
-        id: string;
-        requests_limit: number | null;
-        user_id: string | null;
-      }>(existingApiKeyInput, 'id, requests_limit, user_id');
-
-      if (existingKeyError || !existingKey) {
-        throw new Error('Existing API key was not found');
-      }
-
-      apiKeyId = existingKey.id;
-      rawKey = existingApiKeyInput;
-      baseRequestsLimit = existingKey.requests_limit ?? 0;
-      userId = existingKey.user_id ?? null;
-    } else if (checkoutSource === 'dashboard') {
-      throw new Error('Dashboard top-ups require an existing API key');
-    } else {
-      const pendingKey = createApiKeyMaterial();
-      rawKey = pendingKey.rawKey;
-      keyHash = pendingKey.keyHash;
-    }
-
-    const pendingState: CheckoutCookieState = {
-      kind: 'api_plan',
-      apiKeyId,
-      rawKey,
-      keyHash,
-      tierKey: tier.key,
-      baseRequestsLimit,
-      checkoutSessionId: '',
-      source: checkoutSource,
-    };
-    const stateToken = encodeURIComponent(serializeCheckoutState(pendingState));
-    submittedStateToken = stateToken;
-
     const session = await dodo.checkoutSessions.create({
-      product_cart: [{ product_id: productId, quantity: 1 }],
+      cancel_url: absoluteUrl(
+        request,
+        `/checkout/cancel?kind=api_plan&tier=${tier.key}&source=${checkoutSource}`
+      ),
       metadata: {
         purchase_kind: 'api_plan',
         tier_key: tier.key,
@@ -175,70 +186,93 @@ export async function POST(request: NextRequest) {
         ...(apiKeyId ? { api_key_id: apiKeyId } : {}),
         ...(keyHash ? { key_hash: keyHash } : {}),
       },
-      return_url: absoluteUrl(
-        request,
-        `/checkout/complete?kind=api_plan&tier=${tier.key}&state=${stateToken}`
-      ),
-      cancel_url: absoluteUrl(
-        request,
-        `/checkout/cancel?kind=api_plan&tier=${tier.key}&state=${stateToken}`
-      ),
+      product_cart: [{ product_id: productId, quantity: 1 }],
+      return_url: absoluteUrl(request, '/checkout/complete?kind=api_plan'),
     });
 
-    const state: CheckoutCookieState = {
-      kind: 'api_plan',
-      apiKeyId,
-      rawKey,
-      keyHash,
-      tierKey: tier.key,
-      baseRequestsLimit,
-      checkoutSessionId: session.session_id,
-      source: checkoutSource,
-    };
+    checkoutSessionId = session.session_id;
 
-    await setCheckoutStateCookie(state);
-    await createPurchaseHistoryEntry({
-      checkoutSessionId: session.session_id,
+    if (!checkoutSessionId) {
+      throw new Error('Checkout session was created without a session ID');
+    }
+
+    const accessToken = createOpaqueToken();
+
+    await createCheckoutSessionRecord({
+      accessToken,
       apiKeyId,
-      userId,
-      purchaseKind: 'api_plan',
+      baseRequestsLimit,
+      checkoutSessionId,
+      keyHash,
+      rawKey,
       source: checkoutSource,
       tierKey: tier.key,
-      credits: tier.credits,
+      userId,
+    });
+
+    await setCheckoutAccessCookie({
+      accessToken,
+      sessionId: checkoutSessionId,
+      source: checkoutSource,
+    });
+
+    await createPurchaseHistoryEntry({
       amountUsd: tier.priceUsd,
-      status: 'pending',
+      apiKeyId,
+      checkoutSessionId,
+      credits: tier.credits,
       metadata: {
         tier_name: tier.name,
       },
+      purchaseKind: 'api_plan',
+      source: checkoutSource,
+      status: 'pending',
+      tierKey: tier.key,
+      userId,
+    });
+
+    logInfo('payments.checkout_created', {
+      apiKeyId,
+      checkoutSessionId,
+      purchaseKind,
+      requestId,
+      source: checkoutSource,
+      tierKey: tier.key,
+      userId,
     });
 
     return NextResponse.redirect(
       session.checkout_url ??
-        cancelUrlWithReason(
-          request,
-          'api_plan',
-          'missing-checkout-url',
-          tier.key,
-          checkoutSource,
-          stateToken
-        ),
+        cancelUrlWithReason(request, 'api_plan', 'missing-checkout-url', {
+          sessionId: checkoutSessionId,
+          source: checkoutSource,
+          tierKey: tier.key,
+        }),
       303
     );
   } catch (error: unknown) {
     const message =
       error instanceof Error ? error.message : 'Unable to create checkout';
+    const publicReason =
+      checkoutSource === 'dashboard'
+        ? 'dashboard-session-required'
+        : 'checkout-unavailable';
 
-    console.error('DODO CHECKOUT ERROR:', message);
+    logError('payments.checkout_failed', {
+      checkoutSessionId,
+      message,
+      purchaseKind,
+      requestId,
+      source: checkoutSource,
+      tierKey,
+    });
 
     return NextResponse.redirect(
-      cancelUrlWithReason(
-        request,
-        submittedKind,
-        message,
-        submittedTier,
-        submittedSource,
-        submittedStateToken
-      ),
+      cancelUrlWithReason(request, purchaseKind, publicReason, {
+        sessionId: checkoutSessionId,
+        source: checkoutSource,
+        tierKey,
+      }),
       303
     );
   }

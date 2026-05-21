@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { parseCheckoutState } from '@/lib/checkout-state';
+import { getCheckoutSessionRecord, readCheckoutAccessCookie } from '@/lib/checkout-session';
 
 export const metadata: Metadata = {
   title: 'Checkout Cancelled',
@@ -11,9 +11,7 @@ type CheckoutCancelPageProps = {
   searchParams: Promise<{
     kind?: string | string[];
     reason?: string | string[];
-    tier?: string | string[];
     source?: string | string[];
-    state?: string | string[];
   }>;
 };
 
@@ -49,18 +47,19 @@ export default async function CheckoutCancelPage({
   const reason = firstValue(query.reason);
   const kind = firstValue(query.kind);
   const source = firstValue(query.source);
-  const stateParam = firstValue(query.state);
-  const checkoutState = parseCheckoutState(stateParam);
+  const accessCookie = await readCheckoutAccessCookie();
+  const checkoutSession = accessCookie
+    ? await getCheckoutSessionRecord(accessCookie.sessionId)
+    : null;
   const resolvedSource =
-    source === 'dashboard' || checkoutState?.source === 'dashboard'
+    source === 'dashboard' || checkoutSession?.source === 'dashboard'
       ? 'dashboard'
       : 'landing';
-  const backHref =
-    kind === 'tip'
-      ? '/'
-      : resolvedSource === 'dashboard' && checkoutState && stateParam
-        ? `/dashboard?purchase=cancelled&state=${encodeURIComponent(stateParam)}`
-        : '/#pricing';
+  const backHref = kind === 'tip'
+    ? '/'
+    : resolvedSource === 'dashboard'
+      ? '/dashboard?purchase=cancelled'
+      : '/#pricing';
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -70,11 +69,11 @@ export default async function CheckoutCancelPage({
             Payment failed
           </p>
           <h1 className="mt-4 text-3xl font-semibold tracking-tight">
-            {resolvedSource === 'dashboard' ? 'Your top-up did not complete.' : 'No API key was generated.'}
+            {resolvedSource === 'dashboard'
+              ? 'Your top-up did not complete.'
+              : 'No API key was generated.'}
           </h1>
-          <p className="mt-4 text-muted-foreground">
-            {getReasonMessage(reason)}
-          </p>
+          <p className="mt-4 text-muted-foreground">{getReasonMessage(reason)}</p>
           <Link
             href={backHref}
             className="mt-6 inline-flex h-11 items-center justify-center rounded-xl bg-gradient-accent px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90"

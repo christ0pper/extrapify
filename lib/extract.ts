@@ -1,7 +1,8 @@
 import { parse } from 'node-html-parser';
 
-export function extractReadableContent(html: string, _url: string): string {
+export function extractReadableContent(html: string, sourceUrl?: string): string {
   try {
+    void sourceUrl;
     const root = parse(html);
 
     // Remove noise elements
