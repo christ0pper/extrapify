@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
 import pRetry from 'p-retry';
 import { type NextRequest } from 'next/server';
@@ -8,6 +7,12 @@ import {
   refundConsumedApiKeyRequest,
 } from '@/lib/api-key-consumption';
 import { normalizeApiKey } from '@/lib/api-keys';
+import {
+  BrowserlessRenderError,
+  getClientRenderDetectionReasons,
+  isLikelyClientRendered,
+  fetchRenderedHtml,
+} from '@/lib/browserless';
 import { extractReadableContent } from '@/lib/extract';
 import {
   computeConfidenceScore,
@@ -18,12 +23,13 @@ import {
 } from '@/lib/extract-schema';
 import { getAnthropicEnv } from '@/lib/env';
 import { RemoteFetchError, fetchHtmlWithGuards } from '@/lib/http-safety';
-import { jsonWithRequestId, logError, logInfo, logWarn } from '@/lib/observability';
+import { getRequestId, jsonWithRequestId, logError, logInfo, logWarn } from '@/lib/observability';
 import { claimRouteRateLimit } from '@/lib/request-rate-limit';
 import { supabase } from '@/lib/supabase';
 
 const CONTENT_CHAR_LIMIT = 12_000;
 const LLM_TIMEOUT_MS = 20_000;
+const MIN_EXTRACTED_CONTENT_LENGTH = 250;
 
 let anthropicClient: Anthropic | null = null;
 let anthropicModel: string | null = null;
@@ -150,11 +156,12 @@ function mapQuotaFailureToResponse(reason: string | null) {
 }
 
 export async function POST(request: NextRequest) {
-  const requestId = randomUUID();
+  const requestId = getRequestId(request);
   let apiKeyId: string | null = null;
   let quotaReserved = false;
   let extractedUrl = '';
   let extractedSchema: ExtractionSchemaObject | null = null;
+  let extractionPath: 'lightweight' | 'browserless' = 'lightweight';
   let responseHeaders = new Headers();
   const startedAt = Date.now();
 
@@ -221,8 +228,41 @@ export async function POST(request: NextRequest) {
     apiKeyId = quota.apiKeyId;
     quotaReserved = Boolean(apiKeyId);
 
-    const remote = await fetchHtmlWithGuards(url);
-    const content = extractReadableContent(remote.html, remote.finalUrl).slice(0, CONTENT_CHAR_LIMIT);
+    const lightweightRemote = await fetchHtmlWithGuards(url);
+    const lightweightContent = extractReadableContent(
+      lightweightRemote.html,
+      lightweightRemote.finalUrl
+    ).slice(0, CONTENT_CHAR_LIMIT);
+    const lightweightHtmlBytes = Buffer.byteLength(lightweightRemote.html, 'utf8');
+    const targetHost = new URL(lightweightRemote.finalUrl).hostname;
+    const fallbackReasons = getClientRenderDetectionReasons(lightweightRemote.html);
+    const likelyClientRendered = isLikelyClientRendered(lightweightRemote.html);
+    const shouldFallback =
+      lightweightContent.length < MIN_EXTRACTED_CONTENT_LENGTH && likelyClientRendered;
+    let remote = lightweightRemote;
+    let content = lightweightContent;
+
+    logInfo('extract.lightweight_fetch_succeeded', {
+      extractedChars: lightweightContent.length,
+      finalHost: targetHost,
+      htmlBytes: lightweightHtmlBytes,
+      likelyClientRendered,
+      requestId,
+    });
+
+    if (shouldFallback) {
+      logInfo('extract.browserless_fallback_triggered', {
+        extractedChars: lightweightContent.length,
+        finalHost: targetHost,
+        heuristicReasons: fallbackReasons,
+        htmlBytes: lightweightHtmlBytes,
+        requestId,
+      });
+
+      remote = await fetchRenderedHtml(lightweightRemote.finalUrl, { requestId });
+      content = extractReadableContent(remote.html, remote.finalUrl).slice(0, CONTENT_CHAR_LIMIT);
+      extractionPath = 'browserless';
+    }
 
     if (!content || content.length < 50) {
       throw new ExtractionValidationError('Content extraction failed for the provided URL', 422);
@@ -293,6 +333,7 @@ export async function POST(request: NextRequest) {
     logInfo('extract.completed', {
       apiKeyId,
       durationMs: Date.now() - startedAt,
+      extractionPath,
       requestId,
       url: extractedUrl,
     });
@@ -346,6 +387,8 @@ export async function POST(request: NextRequest) {
       const failureReason =
         error instanceof RemoteFetchError
           ? error.code
+          : error instanceof BrowserlessRenderError
+            ? error.code
           : error instanceof ExtractionValidationError
             ? 'validation_failed'
             : error instanceof z.ZodError
@@ -368,6 +411,7 @@ export async function POST(request: NextRequest) {
 
       logWarn('extract.failed', {
         apiKeyId,
+        extractionPath,
         failureReason,
         message,
         requestId,
@@ -380,6 +424,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (error instanceof RemoteFetchError) {
+      return jsonWithRequestId({ error: error.message }, requestId, { status: error.status }, responseHeaders);
+    }
+
+    if (error instanceof BrowserlessRenderError) {
       return jsonWithRequestId({ error: error.message }, requestId, { status: error.status }, responseHeaders);
     }
 

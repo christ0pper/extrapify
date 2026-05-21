@@ -14,6 +14,10 @@ const anthropicEnvSchema = z.object({
   ANTHROPIC_MODEL: z.string().min(1).default('claude-sonnet-4-20250514'),
 });
 
+const browserlessEnvSchema = z.object({
+  BROWSERLESS_API_KEY: z.string().min(1).optional(),
+});
+
 const purchaseStateEnvSchema = z.object({
   PURCHASE_STATE_SECRET: z.string().min(32),
 });
@@ -35,6 +39,7 @@ const capitalEnvSchema = z.object({
 type PublicEnv = z.infer<typeof publicEnvSchema>;
 type SupabaseServerEnv = z.infer<typeof supabaseServerEnvSchema>;
 type AnthropicEnv = z.infer<typeof anthropicEnvSchema>;
+type BrowserlessEnv = z.infer<typeof browserlessEnvSchema>;
 type PurchaseStateEnv = z.infer<typeof purchaseStateEnvSchema>;
 type PaymentsEnv = z.infer<typeof paymentsEnvSchema>;
 type CapitalEnv = z.infer<typeof capitalEnvSchema>;
@@ -42,6 +47,7 @@ type CapitalEnv = z.infer<typeof capitalEnvSchema>;
 let cachedPublicEnv: PublicEnv | null = null;
 let cachedSupabaseServerEnv: SupabaseServerEnv | null = null;
 let cachedAnthropicEnv: AnthropicEnv | null = null;
+let cachedBrowserlessEnv: BrowserlessEnv | null = null;
 let cachedPurchaseStateEnv: PurchaseStateEnv | null = null;
 let cachedPaymentsEnv: PaymentsEnv | null = null;
 let cachedCapitalEnv: CapitalEnv | null = null;
@@ -99,6 +105,23 @@ export function getAnthropicEnv(): AnthropicEnv {
 
   cachedAnthropicEnv = parsed.data;
   return cachedAnthropicEnv;
+}
+
+export function getBrowserlessEnv(): BrowserlessEnv {
+  if (cachedBrowserlessEnv) {
+    return cachedBrowserlessEnv;
+  }
+
+  const parsed = browserlessEnvSchema.safeParse(process.env);
+
+  if (!parsed.success) {
+    throw new Error(
+      formatParseError('Invalid Browserless environment configuration', parsed.error.issues)
+    );
+  }
+
+  cachedBrowserlessEnv = parsed.data;
+  return cachedBrowserlessEnv;
 }
 
 export function getPurchaseStateEnv(): PurchaseStateEnv {

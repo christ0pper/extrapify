@@ -2,12 +2,12 @@ import { lookup } from 'node:dns/promises';
 import net from 'node:net';
 
 const MAX_REDIRECTS = 3;
-const MAX_RESPONSE_BYTES = 1_000_000;
-const REQUEST_TIMEOUT_MS = 8_000;
+export const MAX_RESPONSE_BYTES = 1_000_000;
+export const REQUEST_TIMEOUT_MS = 8_000;
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:']);
 const ALLOWED_PORTS = new Set(['', '80', '443']);
 
-const HTML_CONTENT_TYPES = [
+export const HTML_CONTENT_TYPES = [
   'text/html',
   'application/xhtml+xml',
   'text/plain',
@@ -132,7 +132,7 @@ export async function validatePublicUrl(input: string | URL) {
   return url;
 }
 
-async function readResponseText(response: Response) {
+export async function readResponseTextWithinLimit(response: Response) {
   const reader = response.body?.getReader();
 
   if (!reader) {
@@ -164,7 +164,7 @@ async function readResponseText(response: Response) {
   return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString('utf8');
 }
 
-function assertSupportedContentType(response: Response) {
+export function assertSupportedHtmlContentType(response: Response) {
   const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
 
   if (!contentType) {
@@ -225,11 +225,11 @@ export async function fetchHtmlWithGuards(input: string | URL) {
       throw new RemoteFetchError('Remote page is too large to process', 413, 'response_too_large');
     }
 
-    assertSupportedContentType(response);
+    assertSupportedHtmlContentType(response);
 
     return {
       finalUrl: currentUrl.toString(),
-      html: await readResponseText(response),
+      html: await readResponseTextWithinLimit(response),
     };
   }
 
