@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { CheckoutRedirectForm } from '@/components/payments/CheckoutRedirectForm';
 
 type SupportSectionProps = {
   compact?: boolean;
@@ -80,15 +81,12 @@ export function SupportSection({ compact = false }: SupportSectionProps) {
             <p className="mt-4 w-full text-base font-medium text-foreground/90">
               Appreciation, suggestions, bug reports, or a quick tip.
             </p>
-            <form action="/api/payments/checkout" method="post" className="mt-5">
-              <input type="hidden" name="purchaseKind" value="tip" />
-              <button
-                type="submit"
-                className="inline-flex h-11 items-center justify-center rounded-xl bg-gradient-accent px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
-              >
-                Tip the developer
-              </button>
-            </form>
+            <CheckoutRedirectForm
+              formClassName="mt-5"
+              fields={{ purchaseKind: 'tip' }}
+              buttonLabel="Tip the developer"
+              buttonClassName="inline-flex h-11 items-center justify-center rounded-xl bg-gradient-accent px-5 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-70"
+            />
           </div>
 
           <form

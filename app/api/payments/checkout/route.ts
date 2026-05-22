@@ -15,6 +15,25 @@ import { findPricingTierByName, type PricingTierKey } from '@/lib/pricing';
 import { claimRouteRateLimit } from '@/lib/request-rate-limit';
 import { supabase } from '@/lib/supabase';
 
+function expectsJsonRedirect(request: NextRequest) {
+  return request.headers.get('x-expect-json') === '1';
+}
+
+function buildCheckoutResponse(
+  request: NextRequest,
+  redirectTo: string,
+  init?: ResponseInit
+) {
+  if (expectsJsonRedirect(request)) {
+    return NextResponse.json(
+      { redirectTo },
+      init
+    );
+  }
+
+  return NextResponse.redirect(redirectTo, init?.status ?? 303);
+}
+
 function getProductIdForTier(tierKey: PricingTierKey) {
   const env = getPaymentsEnv();
   const map: Record<PricingTierKey, string> = {
@@ -77,6 +96,16 @@ export async function POST(request: NextRequest) {
 
     if (!rateLimit.allowed) {
       logWarn('payments.checkout_rate_limited', { requestId });
+      if (expectsJsonRedirect(request)) {
+        return NextResponse.json(
+          { error: 'Too many checkout attempts. Please try again later.' },
+          {
+            headers: rateLimit.headers,
+            status: 429,
+          }
+        );
+      }
+
       return NextResponse.json(
         { error: 'Too many checkout attempts. Please try again later.' },
         {
@@ -112,9 +141,10 @@ export async function POST(request: NextRequest) {
         return_url: absoluteUrl(request, '/checkout/complete?kind=tip'),
       });
 
-      return NextResponse.redirect(
+      return buildCheckoutResponse(
+        request,
         session.checkout_url ?? cancelUrlWithReason(request, 'tip', 'missing-checkout-url'),
-        303
+        { status: 303 }
       );
     }
 
@@ -241,14 +271,15 @@ export async function POST(request: NextRequest) {
       userId,
     });
 
-    return NextResponse.redirect(
+    return buildCheckoutResponse(
+      request,
       session.checkout_url ??
         cancelUrlWithReason(request, 'api_plan', 'missing-checkout-url', {
           sessionId: checkoutSessionId,
           source: checkoutSource,
           tierKey: tier.key,
         }),
-      303
+      { status: 303 }
     );
   } catch (error: unknown) {
     const message =
@@ -267,13 +298,14 @@ export async function POST(request: NextRequest) {
       tierKey,
     });
 
-    return NextResponse.redirect(
+    return buildCheckoutResponse(
+      request,
       cancelUrlWithReason(request, purchaseKind, publicReason, {
         sessionId: checkoutSessionId,
         source: checkoutSource,
         tierKey,
       }),
-      303
+      { status: 303 }
     );
   }
 }

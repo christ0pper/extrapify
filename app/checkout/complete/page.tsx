@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
+import { redirect, unstable_rethrow } from 'next/navigation';
 import { CheckoutKeyCard } from '@/components/checkout/CheckoutKeyCard';
 import { CheckoutStatusRefresher } from '@/components/checkout/CheckoutStatusRefresher';
 import {
@@ -145,6 +145,7 @@ export default async function CheckoutCompletePage({
       }
     }
   } catch (error: unknown) {
+    unstable_rethrow(error);
     console.error(
       'DODO CHECKOUT VERIFY ERROR:',
       error instanceof Error ? error.message : 'Unknown error'

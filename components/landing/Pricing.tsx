@@ -1,6 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
+import { CheckoutRedirectForm } from "@/components/payments/CheckoutRedirectForm";
 import { pricingTiers } from "@/lib/pricing";
 
 export function Pricing() {
@@ -43,21 +44,20 @@ export function Pricing() {
               <span className="font-mono">${tier.perCallUsd.toFixed(3)}</span>/call
             </div>
 
-            <form
-              action="/api/payments/checkout"
-              method="post"
-              className={`mt-6 inline-flex h-10 w-full items-center justify-center rounded-md text-sm font-medium transition ${
+            <CheckoutRedirectForm
+              formClassName="mt-6"
+              fields={{
+                purchaseKind: "api_plan",
+                tierKey: tier.key,
+                checkoutSource: "landing",
+              }}
+              buttonLabel="Buy credits"
+              buttonClassName={`inline-flex h-10 w-full items-center justify-center rounded-md text-sm font-medium transition disabled:opacity-70 ${
                 tier.featured
                   ? "bg-gradient-accent text-primary-foreground hover:opacity-90"
                   : "border border-border bg-secondary/60 text-foreground hover:border-primary/40 hover:bg-secondary"
               }`}
-            >
-              <input type="hidden" name="purchaseKind" value="api_plan" />
-              <input type="hidden" name="tierKey" value={tier.key} />
-              <button type="submit" className="h-full w-full">
-                Buy credits
-              </button>
-            </form>
+            />
 
             <ul className="mt-6 space-y-2.5 border-t border-border/60 pt-6">
               {tier.features.map((feature) => (

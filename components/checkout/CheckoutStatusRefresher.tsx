@@ -17,11 +17,16 @@ export function CheckoutStatusRefresher({
       return;
     }
 
+    const initialRefresh = window.setTimeout(() => {
+      router.refresh();
+    }, 750);
+
     const interval = window.setInterval(() => {
       router.refresh();
-    }, 3000);
+    }, 1500);
 
     return () => {
+      window.clearTimeout(initialRefresh);
       window.clearInterval(interval);
     };
   }, [enabled, router]);
