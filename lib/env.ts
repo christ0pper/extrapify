@@ -22,10 +22,36 @@ const purchaseStateEnvSchema = z.object({
   PURCHASE_STATE_SECRET: z.string().min(32),
 });
 
+const paymentsEnvironmentSchema = z.preprocess((value) => {
+  if (typeof value !== 'string') {
+    return value;
+  }
+
+  const normalized = value.trim().toLowerCase();
+
+  switch (normalized) {
+    case 'test':
+    case 'testmode':
+    case 'test_mode':
+    case 'sandbox':
+    case 'staging':
+    case 'development':
+      return 'test_mode';
+    case 'live':
+    case 'livemode':
+    case 'live_mode':
+    case 'prod':
+    case 'production':
+      return 'live_mode';
+    default:
+      return normalized;
+  }
+}, z.enum(['test_mode', 'live_mode']).default('test_mode'));
+
 const paymentsEnvSchema = z.object({
   DODO_PAYMENTS_API_KEY: z.string().min(1),
   DODO_PAYMENTS_WEBHOOK_KEY: z.string().min(1),
-  DODO_PAYMENTS_ENVIRONMENT: z.enum(['test_mode', 'live_mode']).default('test_mode'),
+  DODO_PAYMENTS_ENVIRONMENT: paymentsEnvironmentSchema,
   DODO_PRODUCT_STARTER_ID: z.string().min(1),
   DODO_PRODUCT_BUILDER_ID: z.string().min(1),
   DODO_PRODUCT_SCALE_ID: z.string().min(1),

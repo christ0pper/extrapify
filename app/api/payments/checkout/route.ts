@@ -15,9 +15,8 @@ import { findPricingTierByName, type PricingTierKey } from '@/lib/pricing';
 import { claimRouteRateLimit } from '@/lib/request-rate-limit';
 import { supabase } from '@/lib/supabase';
 
-const env = getPaymentsEnv();
-
 function getProductIdForTier(tierKey: PricingTierKey) {
+  const env = getPaymentsEnv();
   const map: Record<PricingTierKey, string> = {
     builder: env.DODO_PRODUCT_BUILDER_ID,
     scale: env.DODO_PRODUCT_SCALE_ID,
@@ -97,6 +96,7 @@ export async function POST(request: NextRequest) {
     purchaseKind = submittedKind;
 
     const dodo = getDodoClient();
+    const env = getPaymentsEnv();
 
     if (purchaseKind === 'tip') {
       if (!env.DODO_PRODUCT_TIP_ID) {
