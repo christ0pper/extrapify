@@ -11,7 +11,7 @@ const supabaseServerEnvSchema = publicEnvSchema.extend({
 
 const anthropicEnvSchema = z.object({
   ANTHROPIC_API_KEY: z.string().min(1),
-  ANTHROPIC_MODEL: z.string().min(1).default('claude-sonnet-4-20250514'),
+  ANTHROPIC_MODEL: z.string().min(1).default('claude-sonnet-4-6'),
 });
 
 const browserlessEnvSchema = z.object({
