@@ -18,6 +18,11 @@ const browserlessEnvSchema = z.object({
   BROWSERLESS_API_KEY: z.string().min(1).optional(),
 });
 
+const upstashRedisEnvSchema = z.object({
+  UPSTASH_REDIS_REST_TOKEN: z.string().min(1),
+  UPSTASH_REDIS_REST_URL: z.string().url(),
+});
+
 const purchaseStateEnvSchema = z.object({
   PURCHASE_STATE_SECRET: z.string().min(32),
 });
@@ -66,6 +71,7 @@ type PublicEnv = z.infer<typeof publicEnvSchema>;
 type SupabaseServerEnv = z.infer<typeof supabaseServerEnvSchema>;
 type AnthropicEnv = z.infer<typeof anthropicEnvSchema>;
 type BrowserlessEnv = z.infer<typeof browserlessEnvSchema>;
+type UpstashRedisEnv = z.infer<typeof upstashRedisEnvSchema>;
 type PurchaseStateEnv = z.infer<typeof purchaseStateEnvSchema>;
 type PaymentsEnv = z.infer<typeof paymentsEnvSchema>;
 type CapitalEnv = z.infer<typeof capitalEnvSchema>;
@@ -74,6 +80,7 @@ let cachedPublicEnv: PublicEnv | null = null;
 let cachedSupabaseServerEnv: SupabaseServerEnv | null = null;
 let cachedAnthropicEnv: AnthropicEnv | null = null;
 let cachedBrowserlessEnv: BrowserlessEnv | null = null;
+let cachedUpstashRedisEnv: UpstashRedisEnv | null = null;
 let cachedPurchaseStateEnv: PurchaseStateEnv | null = null;
 let cachedPaymentsEnv: PaymentsEnv | null = null;
 let cachedCapitalEnv: CapitalEnv | null = null;
@@ -148,6 +155,23 @@ export function getBrowserlessEnv(): BrowserlessEnv {
 
   cachedBrowserlessEnv = parsed.data;
   return cachedBrowserlessEnv;
+}
+
+export function getUpstashRedisEnv(): UpstashRedisEnv {
+  if (cachedUpstashRedisEnv) {
+    return cachedUpstashRedisEnv;
+  }
+
+  const parsed = upstashRedisEnvSchema.safeParse(process.env);
+
+  if (!parsed.success) {
+    throw new Error(
+      formatParseError('Invalid Upstash Redis environment configuration', parsed.error.issues)
+    );
+  }
+
+  cachedUpstashRedisEnv = parsed.data;
+  return cachedUpstashRedisEnv;
 }
 
 export function getPurchaseStateEnv(): PurchaseStateEnv {

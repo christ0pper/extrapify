@@ -6,7 +6,7 @@ import {
   consumeApiKeyRequest,
   refundConsumedApiKeyRequest,
 } from '@/lib/api-key-consumption';
-import { normalizeApiKey } from '@/lib/api-keys';
+import { findApiKeyByRawKey, normalizeApiKey } from '@/lib/api-keys';
 import {
   BrowserlessRenderError,
   getClientRenderDetectionReasons,
@@ -24,6 +24,7 @@ import {
 import { getAnthropicEnv } from '@/lib/env';
 import { RemoteFetchError, fetchHtmlWithGuards } from '@/lib/http-safety';
 import { getRequestId, jsonWithRequestId, logError, logInfo, logWarn } from '@/lib/observability';
+import { extractionRateLimit } from '@/lib/rate-limit';
 import { claimRouteRateLimit } from '@/lib/request-rate-limit';
 import { supabase } from '@/lib/supabase';
 
@@ -149,6 +150,8 @@ function mapQuotaFailureToResponse(reason: string | null) {
       return { body: { error: 'Too many requests' }, status: 429 };
     case 'credits_exhausted':
       return { body: { error: 'Credits exhausted' }, status: 402 };
+    case 'request_rejected':
+      return { body: { error: 'Unable to reserve quota for this request' }, status: 409 };
     case 'invalid_api_key':
     default:
       return { body: { error: 'Invalid API key' }, status: 401 };
@@ -211,6 +214,87 @@ export async function POST(request: NextRequest) {
         { status: 401 },
         responseHeaders
       );
+    }
+
+    const { data: apiKeyRecord, error: apiKeyLookupError } = await findApiKeyByRawKey<{
+      id: string;
+    }>(apiKey, 'id');
+
+    if (apiKeyLookupError) {
+      throw new Error('Failed to validate API key before rate limiting');
+    }
+
+    if (!apiKeyRecord?.id) {
+      return jsonWithRequestId(
+        { error: 'Invalid API key' },
+        requestId,
+        { status: 401 },
+        responseHeaders
+      );
+    }
+
+    try {
+      const rateLimit = await extractionRateLimit.limit(apiKeyRecord.id);
+
+      responseHeaders.set('x-ratelimit-limit', String(rateLimit.limit));
+      responseHeaders.set('x-ratelimit-remaining', String(Math.max(rateLimit.remaining, 0)));
+      responseHeaders.set('x-ratelimit-reset', String(rateLimit.reset));
+
+      if (!rateLimit.success) {
+        responseHeaders.set(
+          'retry-after',
+          String(Math.max(Math.ceil((rateLimit.reset - Date.now()) / 1000), 1))
+        );
+        logWarn('extract.rate_limit_exceeded', {
+          apiKeyId: apiKeyRecord.id,
+          limit: rateLimit.limit,
+          remaining: rateLimit.remaining,
+          requestId,
+          reset: rateLimit.reset,
+        });
+
+        await rateLimit.pending.catch((pendingError: unknown) => {
+          logWarn('extract.rate_limit_analytics_failed', {
+            apiKeyId: apiKeyRecord.id,
+            error: pendingError instanceof Error ? pendingError.message : 'Unknown analytics error',
+            requestId,
+          });
+        });
+
+        return jsonWithRequestId(
+          {
+            error: 'Rate limit exceeded',
+            limit: rateLimit.limit,
+            remaining: rateLimit.remaining,
+            reset: rateLimit.reset,
+          },
+          requestId,
+          { status: 429 },
+          responseHeaders
+        );
+      }
+
+      logInfo('extract.rate_limit_allowed', {
+        apiKeyId: apiKeyRecord.id,
+        limit: rateLimit.limit,
+        remaining: rateLimit.remaining,
+        requestId,
+        reset: rateLimit.reset,
+      });
+
+      rateLimit.pending.catch((pendingError: unknown) => {
+        logWarn('extract.rate_limit_analytics_failed', {
+          apiKeyId: apiKeyRecord.id,
+          error: pendingError instanceof Error ? pendingError.message : 'Unknown analytics error',
+          requestId,
+        });
+      });
+    } catch (rateLimitError: unknown) {
+      logError('extract.rate_limit_failed', {
+        apiKeyId: apiKeyRecord.id,
+        error: rateLimitError instanceof Error ? rateLimitError.message : 'Unknown rate limit error',
+        requestId,
+      });
     }
 
     const quota = await consumeApiKeyRequest(apiKey);
