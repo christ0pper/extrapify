@@ -4,7 +4,7 @@ const cases = [
   {
     icon: Bot,
     title: "AI agents",
-    body: "Give your agents reliable web access without parsing tools or browser hacks.",
+    body: "Give agents reliable structured web context without bespoke parsing layers or browser orchestration.",
   },
   {
     icon: Newspaper,
@@ -19,7 +19,7 @@ const cases = [
   {
     icon: Search,
     title: "Competitive intel",
-    body: "Track pricing, launches, and content from competitors on a daily schedule.",
+    body: "Track pricing, launches, and content changes with a stable JSON contract for downstream analysis.",
   },
 ];
 

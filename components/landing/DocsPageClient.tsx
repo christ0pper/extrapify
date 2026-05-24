@@ -10,6 +10,8 @@ const sections = [
   { id: "quick-start", label: "Quick start" },
   { id: "playground", label: "Try it" },
   { id: "reference", label: "API reference" },
+  { id: "schema-templates", label: "Schema templates" },
+  { id: "mcp", label: "MCP integration" },
   { id: "examples", label: "Code examples" },
   { id: "errors", label: "Error handling" },
   { id: "notes", label: "Notes & limits" },
@@ -20,13 +22,16 @@ const extractCurl = `curl -X POST https://extrapify.com/api/v1/extract \\
   -H "x-api-key: sk_live_..." \\
   -d '{
     "url": "https://example.com",
-    "schema": { "title": "string" }
+    "schema": { "title": "string" },
+    "mode": "auto"
   }'`;
 
 const extractResp = `{
   "extracted": {
     "title": "Example Domain"
   },
+  "type": "single",
+  "count": 1,
   "confidence": 1,
   "tokens_used": 104
 }`;
@@ -34,8 +39,65 @@ const extractResp = `{
 const schemaExample = `{
   "title": "string",
   "author": "string",
-  "published_at": "string",
+  "published_at": "date",
   "tags": "string[]"
+}`;
+
+const articleSchema = `{
+  "title": "string",
+  "summary": "string",
+  "author": "string",
+  "published_at": "date",
+  "section": "string",
+  "canonical_url": "url",
+  "tags": "string[]"
+}`;
+
+const productSchema = `{
+  "name": "string",
+  "brand": "string",
+  "price": "number",
+  "currency": "string",
+  "availability": "string",
+  "rating": "float",
+  "review_count": "integer",
+  "image_url": "url"
+}`;
+
+const jobSchema = `{
+  "title": "string",
+  "company": "string",
+  "location": "string",
+  "employment_type": "string",
+  "salary_range": "string",
+  "posted_at": "date",
+  "apply_url": "url"
+}`;
+
+const mcpLocalConfig = `{
+  "mcpServers": {
+    "extrapify": {
+      "command": "node",
+      "args": ["C:/Users/Chris/OneDrive/Desktop/extrapify/mcp/server.mjs"],
+      "env": {
+        "EXTRAPIFY_API_BASE_URL": "http://localhost:3000",
+        "EXTRAPIFY_API_KEY": "sk_live_..."
+      }
+    }
+  }
+}`;
+
+const mcpProductionConfig = `{
+  "mcpServers": {
+    "extrapify": {
+      "command": "node",
+      "args": ["C:/Users/Chris/OneDrive/Desktop/extrapify/mcp/server.mjs"],
+      "env": {
+        "EXTRAPIFY_API_BASE_URL": "https://extrapify.com",
+        "EXTRAPIFY_API_KEY": "sk_live_..."
+      }
+    }
+  }
 }`;
 
 const jsExample = `const res = await fetch("https://extrapify.com/api/v1/extract", {
@@ -47,6 +109,7 @@ const jsExample = `const res = await fetch("https://extrapify.com/api/v1/extract
   body: JSON.stringify({
     url: "https://example.com",
     schema: { title: "string", author: "string" },
+    mode: "auto",
   }),
 });
 
@@ -64,6 +127,7 @@ res = requests.post(
     json={
         "url": "https://example.com",
         "schema": {"title": "string", "author": "string"},
+        "mode": "auto",
     },
 )
 
@@ -73,27 +137,27 @@ const errors: { code: string; name: string; desc: string }[] = [
   {
     code: "401",
     name: "Invalid API key",
-    desc: "Missing or malformed x-api-key header.",
+    desc: "Missing, invalid, or unauthorized x-api-key header.",
   },
   {
     code: "402",
     name: "Credits exhausted",
-    desc: "Your plan has no remaining extractions.",
+    desc: "The API key has no remaining extraction credits.",
   },
   {
     code: "422",
     name: "Invalid schema",
-    desc: "Schema is not a valid JSON object of typed fields.",
+    desc: "The schema or model output does not satisfy the extraction contract.",
   },
   {
     code: "429",
     name: "Too many requests",
-    desc: "You exceeded the per-key rate limit.",
+    desc: "The API key exceeded the distributed per-key rate limit window.",
   },
   {
     code: "500",
     name: "Internal server error",
-    desc: "Something went wrong on our side. Retry with backoff.",
+    desc: "Unexpected upstream failure. Retry with backoff and preserve x-request-id for support.",
   },
 ];
 
@@ -145,8 +209,9 @@ export function DocsPageClient() {
               Extrapify Docs
             </h1>
             <p className="mt-4 max-w-2xl text-lg text-muted-foreground">
-              Extract structured JSON from any webpage using a schema. One
-              endpoint, predictable output, no parsing logic.
+              Structured web context infrastructure for developer teams. Use one
+              schema-guided extraction endpoint to turn public webpages into
+              reliable JSON for APIs, jobs, and agent workflows.
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-2 font-mono text-xs">
               <span className="rounded-md border border-border/60 bg-secondary/50 px-2 py-1 text-muted-foreground">
@@ -164,7 +229,8 @@ export function DocsPageClient() {
                 Quick start
               </h2>
               <p className="mt-2 text-muted-foreground">
-                Two requests and you have structured data. No SDK required.
+                Go from API key to structured web context in a few minutes. No
+                SDK required.
               </p>
             </div>
 
@@ -174,13 +240,13 @@ export function DocsPageClient() {
                   1
                 </span>
                 <h3 className="text-base font-medium">
-                  Purchase credits and receive an API key
+                  Create an API key backed by prepaid credits
                 </h3>
               </div>
               <p className="rounded-xl border border-border/60 bg-gradient-card p-5 text-sm text-muted-foreground shadow-card">
-                Buy a credit pack from the pricing page. After successful payment,
-                Extrapify shows your API key once and attaches the purchased
-                credits to it.
+                Purchase credits from the pricing flow. Extrapify delivers the
+                API key once, binds quota to that key, and enforces usage
+                server-side.
               </p>
             </div>
 
@@ -190,7 +256,7 @@ export function DocsPageClient() {
                   2
                 </span>
                 <h3 className="text-base font-medium">
-                  Extract data{" "}
+                  Submit a schema-guided extraction request{" "}
                   <span className="ml-2 font-mono text-xs text-muted-foreground">
                     POST /api/v1/extract
                   </span>
@@ -215,8 +281,8 @@ export function DocsPageClient() {
             <div>
               <h2 className="text-2xl font-semibold tracking-tight">Try it</h2>
               <p className="mt-2 text-muted-foreground">
-                Edit the URL and schema - we&apos;ll generate the matching
-                request and a mock response shape.
+                Edit the URL and schema to preview the request shape you would
+                ship into production code.
               </p>
             </div>
             <DocsPlayground />
@@ -228,7 +294,7 @@ export function DocsPageClient() {
                 API reference
               </h2>
               <p className="mt-2 text-muted-foreground">
-                A single endpoint to learn.
+                A compact contract designed for predictable integration.
               </p>
             </div>
 
@@ -251,7 +317,7 @@ export function DocsPageClient() {
                   name: "x-api-key",
                   type: "string",
                   required: true,
-                  desc: "Your secret API key.",
+                  desc: "Secret API key used for authentication, quota, and distributed rate limiting.",
                 },
                 {
                   name: "Content-Type",
@@ -269,19 +335,19 @@ export function DocsPageClient() {
                   name: "url",
                   type: "string",
                   required: true,
-                  desc: "The page to extract from.",
+                  desc: "Public webpage URL to resolve, fetch, and normalize into structured output.",
                 },
                 {
                   name: "schema",
                   type: "object",
                   required: true,
-                  desc: "Map of field names to types (string, number, boolean, string[], ...).",
+                  desc: "Schema-guided extraction definition using supported leaf types and nested objects.",
                 },
                 {
                   name: "mode",
-                  type: '"single" | "list"',
+                  type: '"auto" | "single" | "list"',
                   required: false,
-                  desc: "Return one object or a list of objects. Defaults to single.",
+                  desc: "Extraction mode. Defaults to auto and lets Extrapify choose the best output shape.",
                 },
               ]}
             />
@@ -298,13 +364,130 @@ export function DocsPageClient() {
             </div>
           </section>
 
+          <section id="schema-templates" className="scroll-mt-24 space-y-6">
+            <div>
+              <h2 className="text-2xl font-semibold tracking-tight">
+                Schema templates
+              </h2>
+              <p className="mt-2 text-muted-foreground">
+                Reusable starting points for common structured web context
+                workloads.
+              </p>
+            </div>
+
+            <div className="grid gap-6 xl:grid-cols-3">
+              <div className="space-y-3">
+                <h3 className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+                  Article
+                </h3>
+                <CodeBlock
+                  code={articleSchema}
+                  lang="json"
+                  filename="article.schema.json"
+                />
+              </div>
+              <div className="space-y-3">
+                <h3 className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+                  Product
+                </h3>
+                <CodeBlock
+                  code={productSchema}
+                  lang="json"
+                  filename="product.schema.json"
+                />
+              </div>
+              <div className="space-y-3">
+                <h3 className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+                  Job listing
+                </h3>
+                <CodeBlock
+                  code={jobSchema}
+                  lang="json"
+                  filename="job.schema.json"
+                />
+              </div>
+            </div>
+          </section>
+
+          <section id="mcp" className="scroll-mt-24 space-y-6">
+            <div>
+              <h2 className="text-2xl font-semibold tracking-tight">
+                MCP integration
+              </h2>
+              <p className="mt-2 max-w-3xl text-muted-foreground">
+                Extrapify ships with a thin, stateless MCP access layer for
+                agent-native workflows. The MCP server only exposes protocol
+                operations and forwards requests into Extrapify, which remains
+                the authority for extraction, quota, analytics, Browserless
+                rendering, and billing.
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-border/60 bg-gradient-card p-5 shadow-card">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-md bg-primary/15 px-2 py-1 font-mono text-xs font-semibold text-primary">
+                  TOOL
+                </span>
+                <code className="font-mono text-sm">extract_structured_data</code>
+              </div>
+              <p className="mt-3 text-sm text-muted-foreground">
+                Retrieve structured web context from a public webpage using the
+                same schema-guided extraction engine that powers the HTTP API.
+              </p>
+            </div>
+
+            <div className="grid gap-6 xl:grid-cols-2">
+              <div className="space-y-3">
+                <h3 className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+                  Claude Desktop: local API target
+                </h3>
+                <CodeBlock
+                  code={mcpLocalConfig}
+                  lang="json"
+                  filename="claude-desktop.local.json"
+                />
+              </div>
+              <div className="space-y-3">
+                <h3 className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+                  Claude Desktop: production API target
+                </h3>
+                <CodeBlock
+                  code={mcpProductionConfig}
+                  lang="json"
+                  filename="claude-desktop.production.json"
+                />
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border/60 bg-gradient-card p-5 shadow-card">
+              <h3 className="font-medium">Operational model</h3>
+              <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
+                <li className="flex gap-3">
+                  <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" />
+                  MCP remains stateless and easy to maintain.
+                </li>
+                <li className="flex gap-3">
+                  <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" />
+                  Extrapify remains the extraction engine, analytics authority,
+                  and quota authority.
+                </li>
+                <li className="flex gap-3">
+                  <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" />
+                  Future tools can be added without changing the current
+                  extraction contract.
+                </li>
+              </ul>
+            </div>
+          </section>
+
           <section id="examples" className="scroll-mt-24 space-y-6">
             <div>
               <h2 className="text-2xl font-semibold tracking-tight">
                 Code examples
               </h2>
               <p className="mt-2 text-muted-foreground">
-                Drop-in snippets for the basics.
+                Drop-in examples for application code, jobs, and infrastructure
+                services.
               </p>
             </div>
 
@@ -321,11 +504,16 @@ export function DocsPageClient() {
                 Error handling
               </h2>
               <p className="mt-2 text-muted-foreground">
-                Standard HTTP status codes. The body always includes{" "}
+                Standard HTTP status codes with a stable JSON error contract. The
+                body always includes{" "}
                 <code className="font-mono text-xs text-foreground">
                   {"{ error: string }"}
                 </code>
-                .
+                , and successful responses include an{" "}
+                <code className="font-mono text-xs text-foreground">
+                  x-request-id
+                </code>{" "}
+                header for tracing.
               </p>
             </div>
 
@@ -360,12 +548,16 @@ export function DocsPageClient() {
             <ul className="space-y-2 text-muted-foreground">
               <li className="flex gap-3">
                 <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" />
-                Works best on static HTML pages and server-rendered content.
+                Extrapify only fetches public{" "}
+                <code className="font-mono text-xs text-foreground">http</code>{" "}
+                and{" "}
+                <code className="font-mono text-xs text-foreground">https</code>{" "}
+                targets and rejects private-network destinations.
               </li>
               <li className="flex gap-3">
                 <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" />
-                Some JavaScript-heavy sites may not render fully yet - headless
-                rendering is on the roadmap.
+                Browserless fallback is applied automatically for JavaScript-heavy
+                pages when lightweight extraction is insufficient.
               </li>
               <li className="flex gap-3">
                 <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" />
@@ -377,7 +569,13 @@ export function DocsPageClient() {
               </li>
               <li className="flex gap-3">
                 <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" />
-                Default rate limit: 1 request per second per API key.
+                Default distributed rate limit: 30 requests per minute per API
+                key.
+              </li>
+              <li className="flex gap-3">
+                <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-primary" />
+                Quota accounting, refund handling, observability, and extraction
+                analytics are enforced server-side by Extrapify.
               </li>
             </ul>
           </section>

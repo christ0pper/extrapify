@@ -8,8 +8,8 @@ const features = [
   },
   {
     icon: DatabaseZap,
-    title: "One endpoint to learn",
-    body: "Your landing page, docs, and API routes can live in one Next.js codebase without a separate frontend app.",
+    title: "Reliable integration surface",
+    body: "Use one extraction contract across apps, background jobs, and agent workflows without building per-site adapters.",
   },
   {
     icon: ShieldCheck,
@@ -24,10 +24,11 @@ export function Features() {
       <div className="mx-auto max-w-2xl text-center">
         <p className="section-label">Features</p>
         <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-          Built for teams that want JSON, not scraping maintenance
+          Built for teams that want structured web context, not maintenance drag
         </h2>
         <p className="mt-4 text-muted-foreground">
-          Keep the homepage minimal while making the API value obvious in a few seconds.
+          Extrapify fits cleanly into production systems that need reliable
+          schema-guided extraction.
         </p>
       </div>
 

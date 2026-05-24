@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "extrapify": {
+      "command": "node",
+      "args": ["C:/Users/Chris/OneDrive/Desktop/extrapify/mcp/server.mjs"],
+      "env": {
+        "EXTRAPIFY_API_BASE_URL": "https://extrapify.com",
+        "EXTRAPIFY_API_KEY": "sk_live_your_key_here"
+      }
+    }
+  }
+}

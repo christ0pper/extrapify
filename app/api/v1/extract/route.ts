@@ -13,6 +13,13 @@ import {
   isLikelyClientRendered,
   fetchRenderedHtml,
 } from '@/lib/browserless';
+import {
+  buildExtractionAnalyticsFields,
+  getDurationMs,
+  getTimingStart,
+  insertExtractionRecord,
+  type ExtractionPath,
+} from '@/lib/extraction-analytics';
 import { extractReadableContent } from '@/lib/extract';
 import {
   computeConfidenceScore,
@@ -89,8 +96,11 @@ function extractTextFromMessage(message: Anthropic.Messages.Message) {
   return text;
 }
 
-async function callExtractionModel(prompt: string) {
-  const { client, model } = getAnthropicClient();
+async function callExtractionModel(
+  prompt: string,
+  anthropic: ReturnType<typeof getAnthropicClient>
+) {
+  const { client, model } = anthropic;
   const result = await Promise.race([
     pRetry(
       async () => {
@@ -164,9 +174,13 @@ export async function POST(request: NextRequest) {
   let quotaReserved = false;
   let extractedUrl = '';
   let extractedSchema: ExtractionSchemaObject | null = null;
-  let extractionPath: 'lightweight' | 'browserless' = 'lightweight';
+  let extractionPath: ExtractionPath = 'lightweight';
+  let fallbackUsed = false;
+  let modelUsed: string | null = null;
+  let fetchDurationMs: number | null = null;
+  let renderDurationMs: number | null = null;
   let responseHeaders = new Headers();
-  const startedAt = Date.now();
+  const startedAt = getTimingStart();
 
   try {
     const routeRateLimit = await claimRouteRateLimit({
@@ -312,7 +326,9 @@ export async function POST(request: NextRequest) {
     apiKeyId = quota.apiKeyId;
     quotaReserved = Boolean(apiKeyId);
 
+    const fetchStartedAt = getTimingStart();
     const lightweightRemote = await fetchHtmlWithGuards(url);
+    fetchDurationMs = getDurationMs(fetchStartedAt);
     const lightweightContent = extractReadableContent(
       lightweightRemote.html,
       lightweightRemote.finalUrl
@@ -328,9 +344,18 @@ export async function POST(request: NextRequest) {
 
     logInfo('extract.lightweight_fetch_succeeded', {
       extractedChars: lightweightContent.length,
+      fetchDurationMs,
       finalHost: targetHost,
       htmlBytes: lightweightHtmlBytes,
       likelyClientRendered,
+      requestId,
+    });
+
+    logInfo('extract.path_selected', {
+      extractionPath,
+      fallbackUsed,
+      fetchDurationMs,
+      finalHost: targetHost,
       requestId,
     });
 
@@ -343,17 +368,29 @@ export async function POST(request: NextRequest) {
         requestId,
       });
 
+      const renderStartedAt = getTimingStart();
       remote = await fetchRenderedHtml(lightweightRemote.finalUrl, { requestId });
+      renderDurationMs = getDurationMs(renderStartedAt);
       content = extractReadableContent(remote.html, remote.finalUrl).slice(0, CONTENT_CHAR_LIMIT);
       extractionPath = 'browserless';
+      fallbackUsed = true;
+
+      logInfo('extract.browserless_fallback_used', {
+        extractionPath,
+        finalHost: new URL(remote.finalUrl).hostname,
+        renderDurationMs,
+        requestId,
+      });
     }
 
     if (!content || content.length < 50) {
       throw new ExtractionValidationError('Content extraction failed for the provided URL', 422);
     }
 
+    const anthropic = getAnthropicClient();
+    modelUsed = anthropic.model;
     const prompt = buildPrompt(schema, mode, content);
-    const result = await callExtractionModel(prompt);
+    const result = await callExtractionModel(prompt, anthropic);
     const parsedModelOutput = parseModelJson(result.raw);
     const normalized = validateAndNormalizeModelOutput(parsedModelOutput, schema, mode);
     const confidence = computeConfidenceScore(
@@ -365,12 +402,23 @@ export async function POST(request: NextRequest) {
     const outputTokens = result.usage.output_tokens;
     const tokensUsed = inputTokens + outputTokens;
     const costUsd = (inputTokens / 1_000_000) * 3 + (outputTokens / 1_000_000) * 15;
+    const extractionDurationMs = getDurationMs(startedAt);
+    const analyticsFields = buildExtractionAnalyticsFields({
+      extraction_duration_ms: extractionDurationMs,
+      extraction_path: extractionPath,
+      fallback_used: fallbackUsed,
+      fetch_duration_ms: fetchDurationMs,
+      model_used: modelUsed,
+      render_duration_ms: renderDurationMs,
+    });
 
     if (apiKeyId) {
-      const { data: insertedExtraction, error: insertError } = await supabase
-        .from('extractions')
-        .insert({
+      const { data: insertedExtraction, error: insertError } = await insertExtractionRecord<{
+        id: string;
+      }>(
+        {
         api_key_id: apiKeyId,
+        ...analyticsFields,
         confidence,
         cost_usd: costUsd,
         result: normalized.extracted,
@@ -378,15 +426,19 @@ export async function POST(request: NextRequest) {
         status: 'success',
         tokens_used: tokensUsed,
         url: remote.finalUrl,
-        })
-        .select('id')
-        .single();
+        },
+        { select: 'id', single: true }
+      );
 
       if (insertError) {
         throw new Error(`Failed to log extraction: ${insertError.message}`);
       }
 
-      const extractionId = (insertedExtraction as { id: string }).id;
+      const extractionId = insertedExtraction?.id;
+
+      if (!extractionId) {
+        throw new Error('Failed to resolve extraction id after logging');
+      }
 
       const { error: ledgerError } = await supabase.from('credit_ledger').insert({
         api_key_id: apiKeyId,
@@ -414,11 +466,33 @@ export async function POST(request: NextRequest) {
 
     quotaReserved = false;
 
+    logInfo('extract.analytics_summary', {
+      apiKeyId,
+      confidence,
+      costUsd,
+      extractionDurationMs,
+      extractionPath,
+      fallbackUsed,
+      fetchDurationMs,
+      modelUsed,
+      renderDurationMs,
+      requestId,
+      tokensUsed,
+      url: extractedUrl,
+    });
+
     logInfo('extract.completed', {
       apiKeyId,
-      durationMs: Date.now() - startedAt,
+      confidence,
+      costUsd,
+      durationMs: extractionDurationMs,
       extractionPath,
+      fallbackUsed,
+      fetchDurationMs,
+      modelUsed,
       requestId,
+      renderDurationMs,
+      tokensUsed,
       url: extractedUrl,
     });
 
@@ -481,8 +555,19 @@ export async function POST(request: NextRequest) {
 
       const message = error instanceof Error ? error.message : 'Unknown error';
 
-      await supabase.from('extractions').insert({
+      const extractionDurationMs = getDurationMs(startedAt);
+      const analyticsFields = buildExtractionAnalyticsFields({
+        extraction_duration_ms: extractionDurationMs,
+        extraction_path: extractionPath,
+        fallback_used: fallbackUsed,
+        fetch_duration_ms: fetchDurationMs,
+        model_used: modelUsed,
+        render_duration_ms: renderDurationMs,
+      });
+
+      await insertExtractionRecord({
         api_key_id: apiKeyId,
+        ...analyticsFields,
         confidence: null,
         cost_usd: 0,
         failure_reason: failureReason,
@@ -493,12 +578,29 @@ export async function POST(request: NextRequest) {
         url: extractedUrl,
       });
 
+      logWarn('extract.analytics_failure_summary', {
+        apiKeyId,
+        extractionDurationMs,
+        extractionPath,
+        fallbackUsed,
+        failureReason,
+        fetchDurationMs,
+        modelUsed,
+        renderDurationMs,
+        requestId,
+        url: extractedUrl,
+      });
+
       logWarn('extract.failed', {
         apiKeyId,
         extractionPath,
+        fallbackUsed,
         failureReason,
+        fetchDurationMs,
         message,
+        modelUsed,
         requestId,
+        renderDurationMs,
         url: extractedUrl,
       });
     }
@@ -525,9 +627,14 @@ export async function POST(request: NextRequest) {
     }
 
     logError('extract.unexpected_error', {
-      durationMs: Date.now() - startedAt,
+      durationMs: getDurationMs(startedAt),
       error: error instanceof Error ? error.message : 'Unknown error',
+      extractionPath,
+      fallbackUsed,
+      fetchDurationMs,
+      modelUsed,
       requestId,
+      renderDurationMs,
       url: extractedUrl,
     });
 

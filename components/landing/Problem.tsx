@@ -4,7 +4,7 @@ const problems = [
   {
     icon: Code2,
     title: "Parsing HTML is messy",
-    body: "Selectors break the moment a site ships a redesign. Every target needs its own brittle scraper.",
+    body: "Selectors break the moment a site ships a redesign. Every target demands its own brittle parsing logic.",
   },
   {
     icon: Zap,
@@ -27,8 +27,8 @@ export function Problem() {
           Web data extraction is still painful
         </h2>
         <p className="mt-4 text-muted-foreground">
-          You shouldn&apos;t need a small team to keep a scraper alive or a fine-tuned
-          model to turn a page into JSON.
+          You shouldn&apos;t need a maintenance-heavy parsing layer or a custom
+          model workflow just to turn a webpage into structured JSON.
         </p>
       </div>
 
