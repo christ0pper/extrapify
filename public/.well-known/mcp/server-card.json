@@ -3,13 +3,18 @@
   "name": "Extrapify MCP",
   "description": "Thin MCP server exposing schema-guided webpage extraction via Extrapify API.",
   "version": "1.0.0",
-  "transport": "stdio",
+  "transports": ["stdio"],
   "homepageUrl": "https://github.com/christ0pper/extrapify-mcp",
   "repositoryUrl": "https://github.com/christ0pper/extrapify-mcp",
-  "tools": ["extract_structured_data"],
+  "capabilities": {
+    "tools": true
+  },
   "configurationSchema": {
     "type": "object",
-    "required": ["EXTRAPIFY_API_BASE_URL", "EXTRAPIFY_API_KEY"],
+    "required": [
+      "EXTRAPIFY_API_BASE_URL",
+      "EXTRAPIFY_API_KEY"
+    ],
     "properties": {
       "EXTRAPIFY_API_BASE_URL": {
         "type": "string",
