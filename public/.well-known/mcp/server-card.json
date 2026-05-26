@@ -1,11 +1,11 @@
 {
-  "schema": "https://modelcontextprotocol.io/schemas/mcp/server-card.json",
-  "name": "Extrapify MCP",
+  "$schema": "https://modelcontextprotocol.io/schemas/mcp/server-card.json",
+  "name": "extrapify-mcp",
   "description": "Thin MCP server exposing schema-guided webpage extraction via Extrapify API.",
   "version": "1.0.0",
   "transports": ["stdio"],
-  "homepageUrl": "https://github.com/christ0pper/extrapify-mcp",
-  "repositoryUrl": "https://github.com/christ0pper/extrapify-mcp",
+  "homepage": "https://extrapify.com",
+  "repository": "https://github.com/christ0pper/extrapify-mcp",
   "capabilities": {
     "tools": true
   },
