@@ -1,46 +1,58 @@
+import * as z from 'zod/v4';
+
 const DEFAULT_TIMEOUT_MS = 90000;
 
-function getRequiredEnv(name) {
-  const value = process.env[name]?.trim();
+const rawEnvSchema = z.object({
+  EXTRAPIFY_API_BASE_URL: z.string().url().describe('The base URL for the Extrapify API.'),
+  EXTRAPIFY_API_KEY: z.string().min(1).describe('API key used by the MCP server to authenticate with Extrapify.'),
+  EXTRAPIFY_API_TIMEOUT_MS: z
+    .string()
+    .regex(/^[0-9]+$/)
+    .describe('Optional request timeout in milliseconds.')
+    .optional(),
+});
 
-  if (!value) {
-    throw new Error(`Missing required environment variable: ${name}`);
-  }
-
-  return value;
-}
-
-function getBaseUrl() {
-  const value = getRequiredEnv('EXTRAPIFY_API_BASE_URL');
-
-  try {
-    return new URL(value).toString().replace(/\/+$/, '');
-  } catch {
-    throw new Error('EXTRAPIFY_API_BASE_URL must be a valid absolute URL');
-  }
-}
-
-function getTimeoutMs() {
-  const raw = process.env.EXTRAPIFY_API_TIMEOUT_MS?.trim();
-
-  if (!raw) {
-    return DEFAULT_TIMEOUT_MS;
-  }
-
-  const parsed = Number.parseInt(raw, 10);
-
-  if (!Number.isFinite(parsed) || parsed < 1000) {
-    throw new Error('EXTRAPIFY_API_TIMEOUT_MS must be an integer greater than or equal to 1000');
-  }
-
-  return parsed;
-}
+export const mcpConfigSchema = {
+  type: 'object',
+  required: ['EXTRAPIFY_API_BASE_URL', 'EXTRAPIFY_API_KEY'],
+  properties: {
+    EXTRAPIFY_API_BASE_URL: {
+      type: 'string',
+      format: 'uri',
+      description: 'The base URL for the Extrapify API.',
+    },
+    EXTRAPIFY_API_KEY: {
+      type: 'string',
+      description: 'API key used by the MCP server to authenticate with Extrapify.',
+    },
+    EXTRAPIFY_API_TIMEOUT_MS: {
+      type: 'integer',
+      minimum: 1000,
+      description: 'Optional request timeout in milliseconds.',
+    },
+  },
+};
 
 export function getMcpConfig() {
+  const result = rawEnvSchema.safeParse({
+    EXTRAPIFY_API_BASE_URL: process.env.EXTRAPIFY_API_BASE_URL,
+    EXTRAPIFY_API_KEY: process.env.EXTRAPIFY_API_KEY,
+    EXTRAPIFY_API_TIMEOUT_MS: process.env.EXTRAPIFY_API_TIMEOUT_MS,
+  });
+
+  if (!result.success) {
+    const errors = result.error.errors
+      .map((error) => `${error.path.join('.')}: ${error.message}`)
+      .join('; ');
+    throw new Error(`Invalid MCP configuration: ${errors}`);
+  }
+
+  const { EXTRAPIFY_API_BASE_URL, EXTRAPIFY_API_KEY, EXTRAPIFY_API_TIMEOUT_MS } = result.data;
+
   return {
-    apiBaseUrl: getBaseUrl(),
-    apiKey: getRequiredEnv('EXTRAPIFY_API_KEY'),
-    requestTimeoutMs: getTimeoutMs(),
+    apiBaseUrl: new URL(EXTRAPIFY_API_BASE_URL).toString().replace(/\/+$/, ''),
+    apiKey: EXTRAPIFY_API_KEY,
+    requestTimeoutMs: EXTRAPIFY_API_TIMEOUT_MS ? Number(EXTRAPIFY_API_TIMEOUT_MS) : DEFAULT_TIMEOUT_MS,
     serverName: 'extrapify-mcp',
     serverVersion: '1.0.0',
   };

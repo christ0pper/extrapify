@@ -1,0 +1,30 @@
+{
+  "schema": "https://modelcontextprotocol.io/schemas/mcp/server-card.json",
+  "name": "Extrapify MCP",
+  "description": "Thin MCP server exposing schema-guided webpage extraction via Extrapify API.",
+  "version": "1.0.0",
+  "transport": "stdio",
+  "homepageUrl": "https://github.com/christ0pper/extrapify-mcp",
+  "repositoryUrl": "https://github.com/christ0pper/extrapify-mcp",
+  "tools": ["extract_structured_data"],
+  "configurationSchema": {
+    "type": "object",
+    "required": ["EXTRAPIFY_API_BASE_URL", "EXTRAPIFY_API_KEY"],
+    "properties": {
+      "EXTRAPIFY_API_BASE_URL": {
+        "type": "string",
+        "format": "uri",
+        "description": "The Extrapify API base URL used by the MCP server."
+      },
+      "EXTRAPIFY_API_KEY": {
+        "type": "string",
+        "description": "API key used by the MCP server to authenticate with Extrapify."
+      },
+      "EXTRAPIFY_API_TIMEOUT_MS": {
+        "type": "integer",
+        "minimum": 1000,
+        "description": "Optional request timeout in milliseconds."
+      }
+    }
+  }
+}

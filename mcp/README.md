@@ -27,6 +27,8 @@ Extrapify's MCP surface is designed for developer infrastructure use cases:
 - `EXTRAPIFY_API_KEY`
 - Optional: `EXTRAPIFY_API_TIMEOUT_MS`
 
+This repository also exposes a static Smithery server card at `/.well-known/mcp/server-card.json` for scanner compatibility.
+
 ## Run locally
 
 ```bash

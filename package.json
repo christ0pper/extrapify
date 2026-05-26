@@ -1,10 +1,15 @@
 {
-  "name": "extract-api",
-  "version": "0.1.0",
-  "private": true,
+  "name": "extrapify-mcp",
+  "version": "1.0.0",
+  "main": "mcp/server.mjs",
+  "bin": {
+    "extrapify-mcp": "mcp/server.mjs"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:mcp": "echo \"No build step is required for the MCP server.\"",
+    "build:all": "npm run build && npm run build:mcp",
     "build:dev": "next build",
     "mcp:start": "node ./mcp/server.mjs",
     "start": "next start",
