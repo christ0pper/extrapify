@@ -1,6 +1,7 @@
 {
   "name": "extrapify-mcp",
   "version": "1.0.0",
+  "homepage": "https://extrapify.com",
   "main": "mcp/server.mjs",
   "bin": {
     "extrapify-mcp": "mcp/server.mjs"
