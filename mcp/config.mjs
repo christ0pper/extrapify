@@ -41,7 +41,7 @@ export function getMcpConfig() {
   });
 
   if (!result.success) {
-    const errors = result.error.errors
+    const errors = result.error.issues
       .map((error) => `${error.path.join('.')}: ${error.message}`)
       .join('; ');
     throw new Error(`Invalid MCP configuration: ${errors}`);
