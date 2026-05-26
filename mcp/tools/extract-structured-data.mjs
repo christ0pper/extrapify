@@ -1,15 +1,30 @@
 import * as z from 'zod/v4';
-import { callExtractStructuredData, ExtrapifyApiError } from '../extrapify-client.mjs';
+import { getMcpConfig } from '../config.mjs';
+import {
+  callExtractStructuredData,
+  ExtrapifyApiError,
+} from '../extrapify-client.mjs';
 
 const inputSchema = {
   mode: z
     .enum(['auto', 'single', 'list'])
     .default('auto')
-    .describe('Extraction mode. Use auto unless you need a forced single object or list.'),
+    .describe(
+      'Extraction mode. Use auto unless you need a forced single object or list.'
+    ),
+
   schema: z
     .record(z.string(), z.unknown())
-    .describe('Schema-guided extraction definition using Extrapify field types and nested objects.'),
-  url: z.string().url().describe('Public webpage URL to extract structured data from.'),
+    .describe(
+      'Schema-guided extraction definition using Extrapify field types and nested objects.'
+    ),
+
+  url: z
+    .string()
+    .url()
+    .describe(
+      'Public webpage URL to extract structured data from.'
+    ),
 };
 
 function buildSuccessText(result) {
@@ -40,23 +55,39 @@ function buildErrorText(error) {
 }
 
 export const extractStructuredDataTool = {
+  name: 'extract_structured_data',
+
   definition: {
     description:
       "Retrieve structured web context from a public webpage using Extrapify's schema-guided extraction engine.",
+
     inputSchema,
   },
-  name: 'extract_structured_data',
+
   async run(input) {
+    const config = getMcpConfig();
+
+    // IMPORTANT:
+    // Allow MCP scanners/registries to initialize the server
+    // without credentials during startup.
+    // Credentials are only required when the tool is actually executed.
+    if (!config.isConfigured) {
+      throw new Error(
+        'Extrapify MCP is not configured. Set EXTRAPIFY_API_KEY and EXTRAPIFY_API_BASE_URL.'
+      );
+    }
+
     try {
       const result = await callExtractStructuredData(input);
 
       return {
         content: [
           {
-            text: buildSuccessText(result.data),
             type: 'text',
+            text: buildSuccessText(result.data),
           },
         ],
+
         structuredContent: {
           request_id: result.requestId,
           ...result.data,
@@ -67,11 +98,13 @@ export const extractStructuredDataTool = {
         return {
           content: [
             {
-              text: buildErrorText(error),
               type: 'text',
+              text: buildErrorText(error),
             },
           ],
+
           isError: true,
+
           structuredContent: {
             error: error.message,
             request_id: error.details?.requestId ?? null,
