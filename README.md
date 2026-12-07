@@ -160,3 +160,15 @@ npm run mcp:start
 npm run start
 npm run lint
 ```
+
+## Testing
+
+```bash
+npm test          # vitest
+npm run lint
+npm run typecheck
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

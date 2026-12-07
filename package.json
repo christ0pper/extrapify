@@ -1,7 +1,9 @@
 {
-  "name": "extrapify-mcp",
+  "name": "extrapify",
   "version": "1.0.0",
   "homepage": "https://extrapify.com",
+  "private": true,
+  "license": "MIT",
   "main": "mcp/server.mjs",
   "bin": {
     "extrapify-mcp": "mcp/server.mjs"
