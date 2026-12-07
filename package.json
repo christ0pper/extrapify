@@ -1,7 +1,9 @@
 {
-  "name": "extrapify-mcp",
+  "name": "extrapify",
   "version": "1.0.0",
   "homepage": "https://extrapify.com",
+  "private": true,
+  "license": "MIT",
   "main": "mcp/server.mjs",
   "bin": {
     "extrapify-mcp": "mcp/server.mjs"
@@ -14,7 +16,9 @@
     "build:dev": "next build",
     "mcp:start": "node ./mcp/server.mjs",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.91.1",
@@ -77,12 +81,13 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "@types/node": "^20",
+    "@types/node": "^22.20.7",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.4",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }
